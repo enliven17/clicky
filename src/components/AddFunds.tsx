@@ -1,154 +1,135 @@
 import { useState } from "react";
-import { parseUnits } from "viem";
+import { useAction } from "convex/react";
+import { ConvexError } from "convex/values";
+import { api } from "../../convex/_generated/api";
 import { play } from "../audio";
-import { ERC20_ABI, TAP_VAULT_ABI } from "../chain/abi";
-import { ARC_FAUCET_URL, arcTestnet, getAddresses, shortAddr } from "../chain/config";
-import { enableOneClickSession, revokeOneClickSession } from "../chain/session";
-import { getWalletClient, publicClient, useWallet } from "../chain/wallet";
+import { explorerAddress, explorerTx, shortAddr } from "../chain/config";
+import { depositUsdc, enableOneClickSession, revokeOneClickSession, withdrawUsdc } from "../chain/session";
+import { useWallet } from "../chain/wallet";
 import { fmtUsd } from "../data";
 import { useVaultState } from "../store";
 import { Close, WalletIcon } from "./icons";
 
 type Tab = "Deposit" | "Withdraw" | "1-Click";
+type Msg = { kind: "ok" | "err"; text: string; sig?: string };
 const QUICK = [5, 10, 25, 50];
+const LOW_USDC = 5;
+const LOW_SOL = 0.005; // a few wallet-signed txs (deposit, 1-Click setup, withdraw)
+
+const errText = (e: unknown, fallback: string) =>
+  (e instanceof ConvexError ? String(e.data) : (e as Error)?.message)?.slice(0, 140) || fallback;
 
 export default function AddFunds({ onClose, initialTab = "Deposit" }: { onClose: () => void; initialTab?: Tab }) {
   const wallet = useWallet();
   const vault = useVaultState();
+  const drip = useAction(api.faucet.drip);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [amount, setAmount] = useState("10");
   const [maxStake, setMaxStake] = useState("50");
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [msg, setMsg] = useState<Msg | null>(null);
 
-  const { tapVault, usdc } = getAddresses();
+  const lowFunds = vault.walletUsdc < LOW_USDC || vault.walletSol < LOW_SOL;
 
-  const runDeposit = async () => {
-    if (!wallet.address || !tapVault) return;
-    const val = Number(amount);
-    if (!Number.isFinite(val) || val < 0.1) return setMsg({ kind: "err", text: "Minimum deposit is $0.10 USDC." });
-    setBusy("Checking allowance…");
+  /** Runs one wallet action: busy label, refresh balances, sound and a result message with an explorer link. */
+  const run = async (label: string, action: () => Promise<[sig: string, text: string]>, fallback: string) => {
+    setBusy(label);
     setMsg(null);
     try {
-      const raw = parseUnits(val.toFixed(6), 6);
-      const wc = await getWalletClient();
-      const allowance = await publicClient.readContract({
-        address: usdc,
-        abi: ERC20_ABI,
-        functionName: "allowance",
-        args: [wallet.address, tapVault],
-      });
-      if (allowance < raw) {
-        setBusy("Approve USDC in wallet…");
-        const appHash = await wc.writeContract({
-          account: wallet.address,
-          address: usdc,
-          abi: ERC20_ABI,
-          functionName: "approve",
-          args: [tapVault, raw * 10n],
-          chain: arcTestnet,
-        });
-        await publicClient.waitForTransactionReceipt({ hash: appHash });
+      const [sig, text] = await action();
+      await vault.refresh();
+      play("win");
+      setMsg({ kind: "ok", text, sig });
+    } catch (e) {
+      play("decline");
+      setMsg({ kind: "err", text: errText(e, fallback) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const needsSol = () => {
+    if (vault.walletSol > 0) return false;
+    setMsg({ kind: "err", text: "You need a little devnet SOL for fees. Tap “Get test USDC” to get some." });
+    return true;
+  };
+
+  const runFaucet = () => {
+    if (!wallet.address) return;
+    const owner = wallet.address;
+    void run(
+      "Sending test funds…",
+      async () => {
+        const r = await drip({ owner });
+        return [r.signature, `Received ${r.usdc.toLocaleString()} test USDC${r.sol ? ` + ${r.sol} SOL` : ""}. Now deposit it below.`];
+      },
+      "Faucet failed",
+    );
+  };
+
+  const runTransfer = () => {
+    const owner = wallet.publicKey;
+    if (!owner) return;
+    const val = Number(amount);
+    if (tab === "Deposit") {
+      if (!Number.isFinite(val) || val < 0.1) return setMsg({ kind: "err", text: "Minimum deposit is $0.10 USDC." });
+      if (val > vault.walletUsdc) return setMsg({ kind: "err", text: "Not enough USDC in your wallet. Get test USDC first." });
+      if (needsSol()) return;
+      void run(
+        "Approve deposit in wallet…",
+        async () => [await depositUsdc(wallet.send, owner, val), `Deposited ${fmtUsd(val)} USDC into your clicky balance.`],
+        "Deposit failed",
+      );
+    } else {
+      if (!Number.isFinite(val) || val <= 0 || val > vault.vaultBalance) {
+        return setMsg({ kind: "err", text: "Enter an amount within your clicky balance." });
       }
-      setBusy("Depositing to TapVault…");
-      const depHash = await wc.writeContract({
-        account: wallet.address,
-        address: tapVault,
-        abi: TAP_VAULT_ABI,
-        functionName: "deposit",
-        args: [raw],
-        chain: arcTestnet,
-      });
-      await publicClient.waitForTransactionReceipt({ hash: depHash });
-      await vault.refresh();
-      play("win");
-      setMsg({ kind: "ok", text: `Deposited ${fmtUsd(val)} USDC into TapVault.` });
-    } catch (e) {
-      play("decline");
-      setMsg({ kind: "err", text: (e as Error)?.message?.slice(0, 140) || "Deposit failed" });
-    } finally {
-      setBusy(null);
+      if (needsSol()) return;
+      void run(
+        "Withdrawing USDC…",
+        async () => [await withdrawUsdc(wallet.send, owner, val), `Withdrew ${fmtUsd(val)} USDC to your wallet.`],
+        "Withdraw failed",
+      );
     }
   };
 
-  const runWithdraw = async () => {
-    if (!wallet.address || !tapVault) return;
-    const val = Number(amount);
-    if (!Number.isFinite(val) || val <= 0 || val > vault.vaultBalance) {
-      return setMsg({ kind: "err", text: "Enter an amount within your vault balance." });
-    }
-    setBusy("Withdrawing USDC…");
-    setMsg(null);
-    try {
-      const raw = parseUnits(val.toFixed(6), 6);
-      const wc = await getWalletClient();
-      const hash = await wc.writeContract({
-        account: wallet.address,
-        address: tapVault,
-        abi: TAP_VAULT_ABI,
-        functionName: "withdraw",
-        args: [raw, wallet.address],
-        chain: arcTestnet,
-      });
-      await publicClient.waitForTransactionReceipt({ hash });
-      await vault.refresh();
-      play("select");
-      setMsg({ kind: "ok", text: `Withdrew ${fmtUsd(val)} USDC to your wallet.` });
-    } catch (e) {
-      play("decline");
-      setMsg({ kind: "err", text: (e as Error)?.message?.slice(0, 140) || "Withdraw failed" });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const runEnableSession = async () => {
-    if (!wallet.address) return;
+  const runEnableSession = () => {
+    const owner = wallet.publicKey;
+    if (!owner || needsSol()) return;
     const cap = Math.max(1, Number(maxStake) || 50);
-    setBusy("Authorizing 1-Click session (24h)…");
-    setMsg(null);
-    try {
-      await enableOneClickSession(wallet.address, cap, 24);
-      await vault.refresh();
-      play("win");
-      setMsg({ kind: "ok", text: `1-Click Play active for 24h (max $${cap}/bet). No more popups per tap!` });
-    } catch (e) {
-      play("decline");
-      setMsg({ kind: "err", text: (e as Error)?.message?.slice(0, 140) || "Session authorization failed" });
-    } finally {
-      setBusy(null);
-    }
+    void run(
+      "Authorizing 1-Click session (24h)…",
+      async () => [
+        await enableOneClickSession(wallet.send, owner, cap, 24),
+        `1-Click Play active for 24h (max $${cap}/bet). No more popups per tap!`,
+      ],
+      "Session authorization failed",
+    );
   };
 
-  const runRevokeSession = async () => {
-    if (!wallet.address) return;
-    setBusy("Revoking session & sweeping gas…");
-    setMsg(null);
-    try {
-      await revokeOneClickSession(wallet.address);
-      await vault.refresh();
-      play("select");
-      setMsg({ kind: "ok", text: "Session key revoked." });
-    } catch (e) {
-      play("decline");
-      setMsg({ kind: "err", text: (e as Error)?.message?.slice(0, 140) || "Revoke failed" });
-    } finally {
-      setBusy(null);
-    }
+  const runRevokeSession = () => {
+    const owner = wallet.publicKey;
+    if (!owner) return;
+    void run(
+      "Revoking session…",
+      async () => [await revokeOneClickSession(wallet.send, owner), "Session key revoked."],
+      "Revoke failed",
+    );
   };
 
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="modal" role="dialog" aria-label="Arc Testnet Wallet" onClick={(e) => e.stopPropagation()}>
+      <div className="modal" role="dialog" aria-label="Solana devnet wallet" onClick={(e) => e.stopPropagation()}>
         <button className="modal-close" aria-label="Close" onClick={onClose}>
           <Close />
         </button>
-        <h2 className="modal-title">Arc Wallet</h2>
+        <h2 className="modal-title">Solana Wallet</h2>
 
         {!wallet.address ? (
           <div className="stack" style={{ gap: 12 }}>
             <p className="muted small" style={{ textAlign: "center", margin: 0 }}>
-              Connect your EVM wallet on <b>Circle Arc Testnet (5042002)</b> to trade with real USDC.
+              Connect a Solana wallet (Phantom, Solflare, Backpack) set to <b>devnet</b>. Once connected, grab free test
+              USDC and SOL right here.
             </p>
             <button
               className="btn-ink"
@@ -156,40 +137,33 @@ export default function AddFunds({ onClose, initialTab = "Deposit" }: { onClose:
               disabled={wallet.connecting}
               onClick={() => {
                 onClose();
-                void wallet.connect();
+                wallet.openWalletModal();
               }}
             >
               <WalletIcon size={16} />
-              {wallet.connecting ? "Connecting…" : "Connect Wallet (Family)"}
-            </button>
-            <a className="btn-line" style={{ width: "100%" }} href={ARC_FAUCET_URL} target="_blank" rel="noreferrer">
-              Get Free Arc Testnet USDC Faucet ↗
-            </a>
-            {wallet.error && <p className="small rose" style={{ margin: 0 }}>{wallet.error}</p>}
-          </div>
-        ) : !wallet.isArc ? (
-          <div className="stack" style={{ gap: 12 }}>
-            <p className="muted small" style={{ textAlign: "center", margin: 0 }}>
-              Connected as <span className="mono">{shortAddr(wallet.address)}</span>. Switch to <b>Arc Testnet</b> to continue.
-            </p>
-            <button className="btn-ink" style={{ width: "100%", height: 44 }} onClick={() => void wallet.switchToArc()}>
-              Switch to Arc Testnet (5042002)
+              {wallet.connecting ? "Connecting…" : "Connect Wallet"}
             </button>
           </div>
         ) : (
           <>
             <div className="set-box" style={{ padding: "10px 14px" }}>
               <div className="list-bar" style={{ fontSize: 12 }}>
-                <span className="muted mono">{shortAddr(wallet.address)}</span>
+                <a className="muted mono" href={explorerAddress(wallet.address)} target="_blank" rel="noreferrer">
+                  {shortAddr(wallet.address)} ↗
+                </a>
                 <button className="label rose" onClick={wallet.disconnect}>Disconnect</button>
               </div>
               <div className="list-bar" style={{ marginTop: 8 }}>
-                <span className="label muted">Vault</span>
+                <span className="label muted">clicky balance</span>
                 <b className="mono">{fmtUsd(vault.vaultBalance)}</b>
               </div>
               <div className="list-bar" style={{ marginTop: 4 }}>
                 <span className="label muted">Wallet USDC</span>
                 <span className="mono">{fmtUsd(vault.walletUsdc)}</span>
+              </div>
+              <div className="list-bar" style={{ marginTop: 4 }}>
+                <span className="label muted">Wallet SOL (fees)</span>
+                <span className="mono">{vault.walletSol.toFixed(3)}</span>
               </div>
               <div className="list-bar" style={{ marginTop: 4 }}>
                 <span className="label muted">1-Click Play</span>
@@ -199,6 +173,12 @@ export default function AddFunds({ onClose, initialTab = "Deposit" }: { onClose:
               </div>
             </div>
 
+            {lowFunds && (
+              <button className="btn-ink" style={{ width: "100%", height: 44 }} disabled={Boolean(busy)} onClick={runFaucet}>
+                {busy === "Sending test funds…" ? busy : "Get test USDC (1,000 USDC + SOL for fees)"}
+              </button>
+            )}
+
             <div className="tabs full">
               {(["Deposit", "Withdraw", "1-Click"] as Tab[]).map((t) => (
                 <button key={t} className={`tab${tab === t ? " active" : ""}`} onClick={() => (setTab(t), setMsg(null))}>
@@ -206,12 +186,6 @@ export default function AddFunds({ onClose, initialTab = "Deposit" }: { onClose:
                 </button>
               ))}
             </div>
-
-            {!tapVault && (
-              <p className="small rose" style={{ margin: 0 }}>
-                TapVault address is not configured yet. Deploy contracts to Arc Testnet first.
-              </p>
-            )}
 
             {tab !== "1-Click" ? (
               <div className="stack" style={{ gap: 10, alignItems: "stretch" }}>
@@ -230,23 +204,23 @@ export default function AddFunds({ onClose, initialTab = "Deposit" }: { onClose:
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder="Amount in USDC"
+                  aria-label="Amount in USDC"
                 />
-                <button
-                  className="btn-ink"
-                  style={{ height: 42 }}
-                  disabled={Boolean(busy) || !tapVault}
-                  onClick={() => void (tab === "Deposit" ? runDeposit() : runWithdraw())}
-                >
+                <button className="btn-ink" style={{ height: 42 }} disabled={Boolean(busy)} onClick={runTransfer}>
                   {busy ?? (tab === "Deposit" ? `Deposit $${amount || 0} USDC` : `Withdraw $${amount || 0} USDC`)}
                 </button>
-                <a className="label muted" style={{ textAlign: "center", marginTop: 4 }} href={ARC_FAUCET_URL} target="_blank" rel="noreferrer">
-                  Need testnet USDC? Circle Arc Faucet ↗
-                </a>
+                {tab === "Deposit" && !lowFunds && (
+                  <button className="label muted" style={{ textAlign: "center", marginTop: 4 }} disabled={Boolean(busy)} onClick={runFaucet}>
+                    Need more test USDC? Use the devnet faucet
+                  </button>
+                )}
               </div>
             ) : (
               <div className="stack" style={{ gap: 10, alignItems: "stretch" }}>
                 <p className="muted small" style={{ margin: 0 }}>
-                  Authorize a local 24-hour session key so every grid tap executes on-chain instantly with <b>zero wallet popups</b>. Session keys can never withdraw your funds.
+                  Authorize a browser session key for 24 hours so every grid tap lands on Solana instantly with{" "}
+                  <b>zero wallet popups</b>. The session key can only place bets, never withdraw, and needs no SOL: clicky
+                  pays the bet fees.
                 </p>
                 <label className="label muted" htmlFor="max-stake">
                   Max stake per bet (USDC)
@@ -260,25 +234,35 @@ export default function AddFunds({ onClose, initialTab = "Deposit" }: { onClose:
                   value={maxStake}
                   onChange={(e) => setMaxStake(e.target.value)}
                 />
-                {vault.session.localAddress && (
-                  <span className="muted small mono">
-                    Session gas: {vault.session.gasUsdc.toFixed(4)} USDC
-                  </span>
+                {vault.session.active && (
+                  <span className="muted small mono">Expires {new Date(vault.session.expiry * 1000).toLocaleString()}</span>
                 )}
-                <button className="btn-ink" style={{ height: 42 }} disabled={Boolean(busy) || !tapVault} onClick={() => void runEnableSession()}>
+                <button className="btn-ink" style={{ height: 42 }} disabled={Boolean(busy)} onClick={runEnableSession}>
                   {busy ?? (vault.session.active ? "Refresh 1-Click Session (24h)" : "Enable 1-Click Play")}
                 </button>
                 {vault.session.active && (
-                  <button className="btn-line" disabled={Boolean(busy)} onClick={() => void runRevokeSession()}>
-                    Revoke Session &amp; Sweep Gas
+                  <button className="btn-line" disabled={Boolean(busy)} onClick={runRevokeSession}>
+                    Revoke Session
                   </button>
                 )}
               </div>
             )}
 
             {msg && (
-              <p className="small" style={{ margin: 0, color: msg.kind === "ok" ? "var(--up)" : "var(--red)" }}>
+              <p
+                className="small"
+                role={msg.kind === "err" ? "alert" : "status"}
+                style={{ margin: 0, color: msg.kind === "ok" ? "var(--up)" : "var(--red)" }}
+              >
                 {msg.text}
+                {msg.sig && (
+                  <>
+                    {" "}
+                    <a className="mono" href={explorerTx(msg.sig)} target="_blank" rel="noreferrer">
+                      View tx ↗
+                    </a>
+                  </>
+                )}
               </p>
             )}
           </>
