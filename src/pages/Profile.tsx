@@ -52,7 +52,7 @@ export default function Profile() {
     if (!wallet.address || !tapVault) return;
     setReclaimingId(betId);
     try {
-      const wc = getWalletClient();
+      const wc = await getWalletClient();
       const hash = await wc.writeContract({
         account: wallet.address,
         address: tapVault,

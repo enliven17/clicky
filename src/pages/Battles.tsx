@@ -101,7 +101,7 @@ export default function Battles() {
     setNotice(null);
     try {
       const fee = BigInt(feeRaw);
-      const wc = getWalletClient();
+      const wc = await getWalletClient();
       const allowance = await publicClient.readContract({
         address: usdc,
         abi: ERC20_ABI,
@@ -142,7 +142,7 @@ export default function Battles() {
     if (!wallet.address || !battlePool) return;
     setBusyId(`refund-${battleId}`);
     try {
-      const wc = getWalletClient();
+      const wc = await getWalletClient();
       const hash = await wc.writeContract({
         account: wallet.address,
         address: battlePool,
@@ -166,7 +166,7 @@ export default function Battles() {
     if (!wallet.address || !battlePool) return;
     setBusyId("claim");
     try {
-      const wc = getWalletClient();
+      const wc = await getWalletClient();
       const hash = await wc.writeContract({
         account: wallet.address,
         address: battlePool,
@@ -191,7 +191,7 @@ export default function Battles() {
     if (!wallet.address || !battlePool) return;
     setBusyId("create");
     try {
-      const wc = getWalletClient();
+      const wc = await getWalletClient();
       const start = BigInt(Math.floor(Date.now() / 1000) + 120);
       const end = start + 180n; // 3 min round
       const fee = parseUnits((Number(entryFee) || 5).toFixed(6), 6);

@@ -2,9 +2,13 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { ConvexProvider, ConvexReactClient, useQuery } from "convex/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { ConnectKitProvider } from "connectkit";
+import { WagmiProvider } from "wagmi";
 import { api } from "../convex/_generated/api";
 import { unlockAudio } from "./audio";
 import { setRuntimeAddresses } from "./chain/config";
+import { queryClient, wagmiConfig } from "./chain/wagmi";
 import { useWallet } from "./chain/wallet";
 import { ASSETS } from "./data";
 import { usePriceFeeds } from "./price";
@@ -82,5 +86,22 @@ const tree = (
 );
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>{convex ? <ConvexProvider client={convex}>{tree}</ConvexProvider> : tree}</StrictMode>,
+  <StrictMode>
+    <WagmiProvider config={wagmiConfig}>
+      <QueryClientProvider client={queryClient}>
+        <ConnectKitProvider
+          theme="minimal"
+          mode="light"
+          customTheme={{
+            "--ck-accent-color": "#ff5a1f",
+            "--ck-accent-text-color": "#ffffff",
+            "--ck-border-radius": "8px",
+            "--ck-font-family": '"Inter Tight", "Inter", system-ui, sans-serif',
+          }}
+        >
+          {convex ? <ConvexProvider client={convex}>{tree}</ConvexProvider> : tree}
+        </ConnectKitProvider>
+      </QueryClientProvider>
+    </WagmiProvider>
+  </StrictMode>,
 );

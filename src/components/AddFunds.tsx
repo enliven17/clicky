@@ -31,7 +31,7 @@ export default function AddFunds({ onClose, initialTab = "Deposit" }: { onClose:
     setMsg(null);
     try {
       const raw = parseUnits(val.toFixed(6), 6);
-      const wc = getWalletClient();
+      const wc = await getWalletClient();
       const allowance = await publicClient.readContract({
         address: usdc,
         abi: ERC20_ABI,
@@ -81,7 +81,7 @@ export default function AddFunds({ onClose, initialTab = "Deposit" }: { onClose:
     setMsg(null);
     try {
       const raw = parseUnits(val.toFixed(6), 6);
-      const wc = getWalletClient();
+      const wc = await getWalletClient();
       const hash = await wc.writeContract({
         account: wallet.address,
         address: tapVault,
@@ -137,8 +137,6 @@ export default function AddFunds({ onClose, initialTab = "Deposit" }: { onClose:
     }
   };
 
-  const metamaskDeepLink = `https://metamask.app.link/dapp/${location.host}${location.pathname}`;
-
   return (
     <div className="overlay" onClick={onClose}>
       <div className="modal" role="dialog" aria-label="Arc Testnet Wallet" onClick={(e) => e.stopPropagation()}>
@@ -152,17 +150,18 @@ export default function AddFunds({ onClose, initialTab = "Deposit" }: { onClose:
             <p className="muted small" style={{ textAlign: "center", margin: 0 }}>
               Connect your EVM wallet on <b>Circle Arc Testnet (5042002)</b> to trade with real USDC.
             </p>
-            {wallet.hasProvider ? (
-              <button className="btn-ink" style={{ width: "100%", height: 44 }} disabled={wallet.connecting} onClick={() => void wallet.connect()}>
-                <WalletIcon size={16} />
-                {wallet.connecting ? "Connecting…" : "Connect Wallet"}
-              </button>
-            ) : (
-              <a className="btn-ink" style={{ width: "100%", height: 44 }} href={metamaskDeepLink} target="_blank" rel="noreferrer">
-                <WalletIcon size={16} />
-                Open in MetaMask Mobile
-              </a>
-            )}
+            <button
+              className="btn-ink"
+              style={{ width: "100%", height: 44 }}
+              disabled={wallet.connecting}
+              onClick={() => {
+                onClose();
+                void wallet.connect();
+              }}
+            >
+              <WalletIcon size={16} />
+              {wallet.connecting ? "Connecting…" : "Connect Wallet (Family)"}
+            </button>
             <a className="btn-line" style={{ width: "100%" }} href={ARC_FAUCET_URL} target="_blank" rel="noreferrer">
               Get Free Arc Testnet USDC Faucet ↗
             </a>

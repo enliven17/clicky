@@ -101,7 +101,7 @@ export async function enableOneClickSession(
   const local = getOrCreateSessionKey(player);
   if (!local) throw new Error("Failed to create local session key");
 
-  const walletClient = getWalletClient();
+  const walletClient = await getWalletClient();
   const gasBal = await publicClient.getBalance({ address: local.address });
   if (gasBal < parseEther("0.02")) {
     const fundHash = await walletClient.sendTransaction({
@@ -130,7 +130,7 @@ export async function enableOneClickSession(
 export async function revokeOneClickSession(player: Address): Promise<void> {
   const { tapVault } = getAddresses();
   if (!tapVault) return;
-  const walletClient = getWalletClient();
+  const walletClient = await getWalletClient();
   const hash = await walletClient.writeContract({
     account: player,
     address: tapVault,

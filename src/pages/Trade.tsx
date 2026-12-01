@@ -289,7 +289,11 @@ export default function Trade() {
       play("decline");
       return setToast("Waiting for live price stream…");
     }
-    if (!wallet.address || !wallet.isArc || !getAddresses().tapVault) {
+    if (!wallet.address) {
+      play("slideOn");
+      return void wallet.openWalletModal();
+    }
+    if (!wallet.isArc || !getAddresses().tapVault) {
       play("decline");
       return setFundsTab("Deposit");
     }
@@ -478,7 +482,14 @@ export default function Trade() {
         <button
           className="wallet-tile"
           aria-label="Arc Wallet"
-          onClick={() => (setFundsTab(wallet.address && !vault.session.active && vault.vaultBalance >= stake ? "1-Click" : "Deposit"), play("slideOn"))}
+          onClick={() => {
+            play("slideOn");
+            if (!wallet.address) {
+              wallet.openWalletModal();
+            } else {
+              setFundsTab(!vault.session.active && vault.vaultBalance >= stake ? "1-Click" : "Deposit");
+            }
+          }}
         >
           <span className="label">{wallet.address ? (vault.session.active ? "1-Click Ready" : "Enable 1-Click") : "Arc Testnet"}</span>
           <b>{wallet.address ? fmtUsd(vault.vaultBalance) : "Connect"}</b>
