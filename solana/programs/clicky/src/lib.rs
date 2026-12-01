@@ -663,9 +663,13 @@ pub struct ReclaimStake<'info> {
 
 #[derive(Accounts)]
 pub struct CreateBattle<'info> {
+    /// The admin, or the resolver acting as battle operator so rounds can be scheduled without the admin key.
     #[account(mut)]
     pub admin: Signer<'info>,
-    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ ClickyError::NotAuthorized)]
+    #[account(
+        mut, seeds = [CONFIG_SEED], bump = config.bump,
+        constraint = admin.key() == config.admin || admin.key() == config.resolver @ ClickyError::NotAuthorized
+    )]
     pub config: Account<'info, Config>,
     #[account(
         init, payer = admin, space = 8 + Battle::INIT_SPACE,
