@@ -4,18 +4,24 @@ import { randomBytes } from "node:crypto";
 import { ConvexError, v } from "convex/values";
 import { PublicKey, Transaction } from "@solana/web3.js";
 import { api, internal } from "./_generated/api";
-import { action } from "./_generated/server";
+import { action, internalAction } from "./_generated/server";
 import { betPda, decodePlayer, placeBetIx, playerPda } from "../src/chain/program";
 import { rowEdge18 } from "./lib/decimal";
+import { fetchPools } from "./lib/coingecko";
 import { COL_SEC, estimateVol, firstBettableCol, multiplier } from "./lib/grid";
+import { listable, payoutCap } from "./lib/listing";
 import { connection, fromRaw, keypairFromEnv, pubkey, toRaw } from "./lib/solana";
 
 const MIN_STAKE = 0.1;
-const HOUSE_MAX_PAYOUT = 10_000;
-/** Cap each payout at a sliver of pool depth so no single bet is worth moving a pool for. */
-const LIQUIDITY_PAYOUT_RATIO = 0.002;
 const MAX_COLS_AHEAD = 60;
-const QUOTE_TTL_SEC = 20;
+/**
+ * A signed quote is an option until it lands, so it must die long before its window opens.
+ * The devnet clock also runs ~3s behind wall time, which stretches this a little on-chain.
+ */
+const QUOTE_TTL_SEC = 3;
+/** The swap stream trails the chain; price as if spot were this many seconds old. */
+const STREAM_LAG_SEC = 5;
+const STATS_MAX_AGE_MS = 5 * 60_000;
 const SETTLE_DELAY_SEC = 12;
 
 export type Quote = {
@@ -70,24 +76,43 @@ export const requestQuote = action({
       if (stake > player.sessionMaxStake) throw new ConvexError("Stake is above your 1-Click session limit");
     }
 
+    // liquidity backs the payout cap, so never quote off stale depth (a pool can be drained after listing)
+    let liquidityUsd = pool.liquidityUsd;
+    if (nowMs - pool.updatedAt > STATS_MAX_AGE_MS) {
+      const [fresh] = await fetchPools([pool.pool]);
+      if (!fresh || !listable(fresh)) throw new ConvexError(`${pool.symbol} no longer meets the liquidity floor`);
+      liquidityUsd = fresh.liquidityUsd;
+      await ctx.runMutation(internal.feed.patchMarketStats, {
+        stats: [{ pool: pool.pool, liquidityUsd, volume24h: fresh.volume24h, change24h: fresh.change24h, lastPrice: fresh.price }],
+      });
+    }
+
     const ticks = await ctx.runQuery(api.feed.recentTicks, { pool: pool.pool });
     const vol = estimateVol(ticks.slice(-80), pool.vol);
     const spot = pool.lastPrice;
     const lo = args.row * pool.step;
     const hi = lo + pool.step;
     const windowStart = args.col * COL_SEC;
-    const mult = multiplier(spot, lo, hi, windowStart - nowSec, vol);
+    const mult = multiplier(spot, lo, hi, windowStart - nowSec + STREAM_LAG_SEC, vol);
     const multiplierBps = Math.max(11_000, Math.min(990_000, Math.floor(mult * 10_000)));
 
-    const maxPayout = Math.min(HOUSE_MAX_PAYOUT, pool.liquidityUsd * LIQUIDITY_PAYOUT_RATIO);
+    const maxPayout = payoutCap(liquidityUsd);
     const payout = fromRaw((stake * BigInt(multiplierBps)) / 10_000n);
     if (payout > maxPayout) {
-      throw new ConvexError(`Max payout on ${pool.symbol} is $${maxPayout.toFixed(2)}, lower the stake`);
+      throw new ConvexError(`Max payout on ${pool.symbol} is ${maxPayout.toFixed(2)}, lower the stake`);
     }
 
     const quoteSigner = keypairFromEnv("QUOTE_SIGNER_SECRET_KEY");
     const nonce = randomBytes(8).readBigUInt64LE();
     const bet = betPda(owner, nonce);
+    await ctx.runMutation(internal.risk.reserveQuote, {
+      owner: owner.toBase58(),
+      pool: pool.pool,
+      windowStart,
+      payout,
+      cap: maxPayout,
+      bet: bet.toBase58(),
+    });
     const ix = placeBetIx({
       quoteSigner: quoteSigner.publicKey,
       authority,
@@ -113,6 +138,7 @@ export const requestQuote = action({
       bet: bet.toBase58(),
       attempt: 1,
     });
+    await ctx.scheduler.runAfter((QUOTE_TTL_SEC + 8) * 1000, internal.quote.releaseIfUnplaced, { bet: bet.toBase58() });
 
     return {
       tx: tx.serialize({ requireAllSignatures: false }).toString("base64"),
@@ -122,5 +148,14 @@ export const requestQuote = action({
       stake: args.stakeUsdc,
       maxPayout,
     };
+  },
+});
+
+/** A quote that never landed stops holding payout capacity once it can no longer be used. */
+export const releaseIfUnplaced = internalAction({
+  args: { bet: v.string() },
+  handler: async (ctx, { bet }): Promise<void> => {
+    const info = await connection().getAccountInfo(new PublicKey(bet));
+    if (!info) await ctx.runMutation(internal.risk.dropReservation, { bet });
   },
 });
