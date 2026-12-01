@@ -5,6 +5,7 @@ import { ConvexProvider, ConvexReactClient, useQuery } from "convex/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { ConnectKitProvider } from "connectkit";
 import { WagmiProvider } from "wagmi";
+import "./index.css";
 import { api } from "../convex/_generated/api";
 import { unlockAudio } from "./audio";
 import { setRuntimeAddresses } from "./chain/config";
@@ -19,7 +20,6 @@ import Trade from "./pages/Trade";
 import Battles from "./pages/Battles";
 import Leaderboard from "./pages/Leaderboard";
 import Profile from "./pages/Profile";
-import "./index.css";
 
 const rawConvexUrl = (import.meta.env.VITE_CONVEX_URL as string | undefined) ?? "";
 const convexUrl = rawConvexUrl.replace(/^\uFEFF/, "").trim();
