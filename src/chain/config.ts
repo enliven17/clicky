@@ -1,6 +1,6 @@
 import { Connection, PublicKey } from "@solana/web3.js";
 
-const cleanEnv = (v: unknown) => (typeof v === "string" ? v.replace(/^﻿/, "").trim() : "");
+const cleanEnv = (v: unknown) => (typeof v === "string" ? v.replace(/^\uFEFF/, "").trim() : "");
 
 export const CLUSTER = "devnet";
 export const RPC_URL = cleanEnv(import.meta.env.VITE_SOLANA_RPC_URL) || "https://api.devnet.solana.com";

@@ -130,7 +130,7 @@ Deploy your own program and test USDC with `npx tsx scripts/bootstrap-devnet.ts`
 
 ```bash
 npm run build && npm run lint
-node --test tests/grid.test.ts
+npx tsx --test tests/grid.test.ts
 cd solana && cargo build-sbf && cargo test            # LiteSVM suite (11 tests)
 npx tsx scripts/e2e-convex.ts <player-keypair.json>   # full devnet loop: deposit → quote → bet → settlement
 ```

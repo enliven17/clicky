@@ -12,7 +12,7 @@ const SOL_USDC = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE";
 const env = Object.fromEntries(
   readFileSync(".env.local", "utf8")
     .split(/\r?\n/)
-    .map((l) => l.replace(/^﻿/, "").split("="))
+    .map((l) => l.replace(/^\uFEFF/, "").split("="))
     .filter((p) => p.length >= 2)
     .map(([k, ...v]) => [k.trim(), v.join("=").trim()]),
 );
