@@ -14,7 +14,7 @@ type State = { p: number; v: number };
 
 function step(asset: Asset, s: State): State {
   const k = (asset.vol * (1 - DAMP)) / Math.sqrt(1000 / TICK_MS);
-  const spike = Math.random() < 0.002 ? (Math.random() - 0.5) * asset.step * 0.6 : 0;
+  const spike = Math.random() < 0.002 ? (Math.random() - 0.5) * asset.step * 0.08 : 0;
   const v = s.v * DAMP + gauss() * k + spike;
   return { p: Math.max(asset.step, s.p + v), v };
 }
