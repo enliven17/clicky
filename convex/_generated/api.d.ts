@@ -8,15 +8,15 @@
  * @module
  */
 
-import type * as battleActions from "../battleActions.js";
 import type * as battles from "../battles.js";
 import type * as bets from "../bets.js";
-import type * as config from "../config.js";
-import type * as lib_abi from "../lib/abi.js";
+import type * as crons from "../crons.js";
+import type * as feed from "../feed.js";
+import type * as feedActions from "../feedActions.js";
+import type * as lib_coingecko from "../lib/coingecko.js";
+import type * as lib_decimal from "../lib/decimal.js";
 import type * as lib_grid from "../lib/grid.js";
-import type * as lib_market from "../lib/market.js";
-import type * as quote from "../quote.js";
-import type * as settle from "../settle.js";
+import type * as streamer from "../streamer.js";
 
 import type {
   ApiFromModules,
@@ -25,15 +25,15 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
-  battleActions: typeof battleActions;
   battles: typeof battles;
   bets: typeof bets;
-  config: typeof config;
-  "lib/abi": typeof lib_abi;
+  crons: typeof crons;
+  feed: typeof feed;
+  feedActions: typeof feedActions;
+  "lib/coingecko": typeof lib_coingecko;
+  "lib/decimal": typeof lib_decimal;
   "lib/grid": typeof lib_grid;
-  "lib/market": typeof lib_market;
-  quote: typeof quote;
-  settle: typeof settle;
+  streamer: typeof streamer;
 }>;
 
 /**

@@ -2,6 +2,47 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
+  pools: defineTable({
+    pool: v.string(),
+    name: v.string(),
+    symbol: v.string(),
+    baseToken: v.string(),
+    image: v.optional(v.string()),
+    dex: v.string(),
+    category: v.union(v.literal("major"), v.literal("meme"), v.literal("stock"), v.literal("long-tail")),
+    featured: v.boolean(),
+    step: v.number(),
+    vol: v.number(),
+    liquidityUsd: v.number(),
+    volume24h: v.number(),
+    change24h: v.number(),
+    lastPrice: v.number(),
+    lastTradeAt: v.number(),
+    coverageFrom: v.number(),
+    streamAliveAt: v.number(),
+    watchedUntil: v.number(),
+    seededAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_pool", ["pool"])
+    .index("by_volume", ["volume24h"]),
+
+  streams: defineTable({
+    name: v.string(),
+    runId: v.string(),
+    leaseUntil: v.number(),
+  }).index("by_name", ["name"]),
+
+  ticks: defineTable({
+    pool: v.string(),
+    t: v.number(),
+    p: v.number(),
+    p18: v.string(),
+    tx: v.string(),
+  })
+    .index("by_pool_t", ["pool", "t"])
+    .index("by_t", ["t"]),
+
   bets: defineTable({
     betId: v.number(),
     txHash: v.string(),
