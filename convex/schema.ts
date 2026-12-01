@@ -30,6 +30,7 @@ export default defineSchema({
   streams: defineTable({
     name: v.string(),
     runId: v.string(),
+    nextRunId: v.optional(v.string()),
     leaseUntil: v.number(),
   }).index("by_name", ["name"]),
 
@@ -67,12 +68,28 @@ export default defineSchema({
     .index("by_bet", ["bet"])
     .index("by_player", ["player", "createdAt"])
     .index("by_status", ["status"])
+    .index("by_createdAt", ["createdAt"])
+    .index("by_windowStart", ["windowStart"]),
+
+  exposure: defineTable({
+    owner: v.string(),
+    pool: v.string(),
+    windowStart: v.number(),
+    payout: v.number(),
+    bet: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_pool_window", ["pool", "windowStart"])
+    .index("by_owner", ["owner", "createdAt"])
+    .index("by_bet", ["bet"])
     .index("by_createdAt", ["createdAt"]),
 
   faucetClaims: defineTable({
     owner: v.string(),
     claimedAt: v.number(),
-  }).index("by_owner", ["owner"]),
+  })
+    .index("by_owner", ["owner"])
+    .index("by_claimedAt", ["claimedAt"]),
 
   battles: defineTable({
     battleId: v.number(),

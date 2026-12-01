@@ -20,8 +20,10 @@ import type * as feedActions from "../feedActions.js";
 import type * as lib_coingecko from "../lib/coingecko.js";
 import type * as lib_decimal from "../lib/decimal.js";
 import type * as lib_grid from "../lib/grid.js";
+import type * as lib_listing from "../lib/listing.js";
 import type * as lib_solana from "../lib/solana.js";
 import type * as quote from "../quote.js";
+import type * as risk from "../risk.js";
 import type * as settle from "../settle.js";
 import type * as streamer from "../streamer.js";
 
@@ -44,8 +46,10 @@ declare const fullApi: ApiFromModules<{
   "lib/coingecko": typeof lib_coingecko;
   "lib/decimal": typeof lib_decimal;
   "lib/grid": typeof lib_grid;
+  "lib/listing": typeof lib_listing;
   "lib/solana": typeof lib_solana;
   quote: typeof quote;
+  risk: typeof risk;
   settle: typeof settle;
   streamer: typeof streamer;
 }>;

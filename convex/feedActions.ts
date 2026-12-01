@@ -3,10 +3,8 @@ import { internal } from "./_generated/api";
 import { action, internalAction, type ActionCtx } from "./_generated/server";
 import { fetchPools, fetchTrades, searchPools, trendingPools, type PoolMeta } from "./lib/coingecko";
 import { gridParams } from "./lib/grid";
+import { MIN_LIQUIDITY_USD, MIN_TXNS_24H, listable } from "./lib/listing";
 
-/** Listing floor: thin pools are cheap to push around, which would let a player paint their own winning cell. */
-export const MIN_LIQUIDITY_USD = 100_000;
-const MIN_TXNS_24H = 1_000;
 
 type Category = "major" | "meme" | "stock" | "long-tail";
 
@@ -103,10 +101,6 @@ export const refreshBoard = action({
     });
   },
 });
-
-function listable(m: PoolMeta) {
-  return m.liquidityUsd >= MIN_LIQUIDITY_USD && m.txns24h >= MIN_TXNS_24H && m.price > 0;
-}
 
 /** Search any Solana token or pool; only liquid, active pools are offered. */
 export const search = action({
