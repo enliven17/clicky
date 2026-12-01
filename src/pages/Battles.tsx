@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
 import { useAction, useQuery } from "convex/react";
-import { parseUnits } from "viem";
+import { ConvexError } from "convex/values";
 import { api } from "../../convex/_generated/api";
 import { play } from "../audio";
-import { BATTLE_POOL_ABI, ERC20_ABI } from "../chain/abi";
-import { arcTestnet, getAddresses, shortAddr } from "../chain/config";
-import { getWalletClient, publicClient, useWallet } from "../chain/wallet";
+import { shortAddr } from "../chain/config";
+import { joinBattle, refundBattle } from "../chain/session";
+import { useWallet } from "../chain/wallet";
 import { fmtUsd } from "../data";
+import { useVaultState } from "../store";
 import AddFunds from "../components/AddFunds";
-import { Close } from "../components/icons";
 import "./pages.css";
 
 const FILTERS = ["All", "Live", "Upcoming", "Mine"] as const;
+
+const errText = (e: unknown, fallback: string) =>
+  (e instanceof ConvexError ? String(e.data) : (e as Error)?.message)?.slice(0, 120) || fallback;
 
 function formatCountdown(targetSec: number, nowSec: number) {
   const left = Math.max(0, targetSec - nowSec);
@@ -21,55 +24,21 @@ function formatCountdown(targetSec: number, nowSec: number) {
 
 export default function Battles() {
   const wallet = useWallet();
+  const vault = useVaultState();
   const battles = useQuery(api.battles.listBattles) ?? [];
-  const registerBattleCreated = useAction(api.battleActions.registerBattleCreated);
   const registerBattleJoined = useAction(api.battleActions.registerBattleJoined);
+  const registerBattleRefunded = useAction(api.battleActions.registerBattleRefunded);
 
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
-  const [isOperator, setIsOperator] = useState(false);
-  const [claimableUsdc, setClaimableUsdc] = useState(0);
-  const [createOpen, setCreateOpen] = useState(false);
   const [fundsOpen, setFundsOpen] = useState(false);
-  const [title, setTitle] = useState("Arc Sprint Battle");
-  const [entryFee, setEntryFee] = useState("5");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  const { battlePool, usdc } = getAddresses();
 
   useEffect(() => {
     const id = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(id);
   }, []);
-
-  useEffect(() => {
-    if (!wallet.address || !battlePool) {
-      setIsOperator(false);
-      setClaimableUsdc(0);
-      return;
-    }
-    Promise.all([
-      publicClient.readContract({ address: battlePool, abi: BATTLE_POOL_ABI, functionName: "OPERATOR_ROLE" }),
-      publicClient.readContract({
-        address: battlePool,
-        abi: BATTLE_POOL_ABI,
-        functionName: "claimable",
-        args: [wallet.address],
-      }),
-    ])
-      .then(async ([role, claimable]) => {
-        setClaimableUsdc(Number(claimable) / 1e6);
-        const has = await publicClient.readContract({
-          address: battlePool,
-          abi: BATTLE_POOL_ABI,
-          functionName: "hasRole",
-          args: [role, wallet.address!],
-        });
-        setIsOperator(Boolean(has));
-      })
-      .catch(() => {});
-  }, [wallet.address, battlePool]);
 
   const enriched = battles.map((b) => {
     const uiStatus =
@@ -89,127 +58,52 @@ export default function Battles() {
     if (filter === "All") return true;
     if (filter === "Live") return b.uiStatus === "live";
     if (filter === "Upcoming") return b.uiStatus === "upcoming";
-    return Boolean(wallet.address && b.entrants.includes(wallet.address.toLowerCase()));
+    return Boolean(wallet.address && b.entrants.includes(wallet.address));
   });
 
-  const featured = enriched.find((b) => b.uiStatus === "live" || b.uiStatus === "upcoming") ?? enriched[0];
+  // listBattles is newest-first; feature the live round, else the soonest upcoming one
+  const featured =
+    enriched.find((b) => b.uiStatus === "live") ??
+    enriched.filter((b) => b.uiStatus === "upcoming").at(-1) ??
+    enriched[0];
+  const featuredJoined = Boolean(featured && wallet.address && featured.entrants.includes(wallet.address));
 
-  const handleJoin = async (battleId: number, feeRaw: string) => {
-    if (!wallet.address || !wallet.isArc) return setFundsOpen(true);
-    if (!battlePool) return;
+  const handleJoin = async (battleId: number, entryFee: number) => {
+    const owner = wallet.publicKey;
+    if (!owner || !wallet.address) return wallet.openWalletModal();
+    if (vault.vaultBalance < entryFee) {
+      setNotice(`Entry is ${fmtUsd(entryFee)} from your clicky balance. Deposit USDC first.`);
+      return setFundsOpen(true);
+    }
     setBusyId(`join-${battleId}`);
     setNotice(null);
     try {
-      const fee = BigInt(feeRaw);
-      const wc = await getWalletClient();
-      const allowance = await publicClient.readContract({
-        address: usdc,
-        abi: ERC20_ABI,
-        functionName: "allowance",
-        args: [wallet.address, battlePool],
-      });
-      if (allowance < fee) {
-        const appHash = await wc.writeContract({
-          account: wallet.address,
-          address: usdc,
-          abi: ERC20_ABI,
-          functionName: "approve",
-          args: [battlePool, fee * 5n],
-          chain: arcTestnet,
-        });
-        await publicClient.waitForTransactionReceipt({ hash: appHash });
-      }
-      const hash = await wc.writeContract({
-        account: wallet.address,
-        address: battlePool,
-        abi: BATTLE_POOL_ABI,
-        functionName: "join",
-        args: [BigInt(battleId)],
-        chain: arcTestnet,
-      });
-      await registerBattleJoined({ battleId, txHash: hash });
+      await joinBattle(wallet.send, owner, battleId);
+      await registerBattleJoined({ battleId, owner: wallet.address });
+      await vault.refresh();
       play("win");
-      setNotice(`Joined Battle #${battleId}!`);
+      setNotice(`Joined Battle #${battleId}! Prize is paid into your clicky balance.`);
     } catch (e) {
       play("decline");
-      setNotice((e as Error)?.message?.slice(0, 120) || "Join failed");
+      setNotice(errText(e, "Join failed"));
     } finally {
       setBusyId(null);
     }
   };
 
   const handleRefund = async (battleId: number) => {
-    if (!wallet.address || !battlePool) return;
+    const owner = wallet.publicKey;
+    if (!owner) return;
     setBusyId(`refund-${battleId}`);
     try {
-      const wc = await getWalletClient();
-      const hash = await wc.writeContract({
-        account: wallet.address,
-        address: battlePool,
-        abi: BATTLE_POOL_ABI,
-        functionName: "refund",
-        args: [BigInt(battleId)],
-        chain: arcTestnet,
-      });
-      await publicClient.waitForTransactionReceipt({ hash });
+      await refundBattle(wallet.send, owner, battleId);
+      await registerBattleRefunded({ battleId, owner: owner.toBase58() }).catch(() => {});
+      await vault.refresh();
       play("select");
-      setNotice(`Refunded Battle #${battleId} entry fee.`);
+      setNotice(`Battle #${battleId} entry fee returned to your clicky balance.`);
     } catch (e) {
       play("decline");
-      setNotice((e as Error)?.message?.slice(0, 120) || "Refund failed");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleClaim = async () => {
-    if (!wallet.address || !battlePool) return;
-    setBusyId("claim");
-    try {
-      const wc = await getWalletClient();
-      const hash = await wc.writeContract({
-        account: wallet.address,
-        address: battlePool,
-        abi: BATTLE_POOL_ABI,
-        functionName: "claim",
-        args: [wallet.address],
-        chain: arcTestnet,
-      });
-      await publicClient.waitForTransactionReceipt({ hash });
-      setClaimableUsdc(0);
-      play("bigWin");
-      setNotice("Claimed battle prize to your wallet!");
-    } catch (e) {
-      play("decline");
-      setNotice((e as Error)?.message?.slice(0, 120) || "Claim failed");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleCreate = async () => {
-    if (!wallet.address || !battlePool) return;
-    setBusyId("create");
-    try {
-      const wc = await getWalletClient();
-      const start = BigInt(Math.floor(Date.now() / 1000) + 120);
-      const end = start + 180n; // 3 min round
-      const fee = parseUnits((Number(entryFee) || 5).toFixed(6), 6);
-      const hash = await wc.writeContract({
-        account: wallet.address,
-        address: battlePool,
-        abi: BATTLE_POOL_ABI,
-        functionName: "createBattle",
-        args: [fee, start, end, 16, 500], // 5% rake
-        chain: arcTestnet,
-      });
-      await registerBattleCreated({ txHash: hash, title });
-      setCreateOpen(false);
-      play("win");
-      setNotice("Battle created on Arc Testnet!");
-    } catch (e) {
-      play("decline");
-      setNotice((e as Error)?.message?.slice(0, 120) || "Create battle failed");
+      setNotice(errText(e, "Refund failed"));
     } finally {
       setBusyId(null);
     }
@@ -229,24 +123,18 @@ export default function Battles() {
               <dt>Battles</dt>
               <dd>{battles.length}</dd>
               <dt>Markets</dt>
-              <dd>ETH / BTC / SOL</dd>
+              <dd>Majors · memes · xStocks</dd>
             </dl>
           </div>
           <h1 className="page-title">Battles</h1>
           <div className="head-side" style={{ justifyContent: "flex-end" }}>
-            {claimableUsdc > 0 ? (
-              <button className="red-tile" disabled={busyId === "claim"} onClick={() => void handleClaim()}>
-                <span>Claim prize</span>
-                <span>{fmtUsd(claimableUsdc)}</span>
-              </button>
-            ) : isOperator ? (
-              <button className="red-tile" onClick={() => (setCreateOpen(true), play("slideOn"))}>
-                <span>+</span>
-                <span>New battle</span>
+            {wallet.address ? (
+              <button className="btn-line" onClick={() => setFundsOpen(true)}>
+                Balance {fmtUsd(vault.vaultBalance)}
               </button>
             ) : (
-              <button className="btn-line" onClick={() => setFundsOpen(true)}>
-                {wallet.address ? shortAddr(wallet.address) : "Connect Wallet"}
+              <button className="btn-line" onClick={wallet.openWalletModal}>
+                Connect Wallet
               </button>
             )}
           </div>
@@ -279,11 +167,12 @@ export default function Battles() {
                 </div>
               </div>
               <div className="event-actions">
-                {featured.uiStatus === "upcoming" && (
+                {featured.uiStatus === "upcoming" && featuredJoined && <span className="label">You're in</span>}
+                {featured.uiStatus === "upcoming" && !featuredJoined && (
                   <button
                     className="btn-light"
                     disabled={busyId === `join-${featured.battleId}`}
-                    onClick={() => void handleJoin(featured.battleId, featured.entryFeeRaw)}
+                    onClick={() => void handleJoin(featured.battleId, featured.entryFee)}
                   >
                     {busyId === `join-${featured.battleId}` ? "Joining…" : `Join (${fmtUsd(featured.entryFee)})`}
                   </button>
@@ -298,7 +187,7 @@ export default function Battles() {
               </div>
               <span className="label">3 min rounds</span>
               <span className="label" style={{ alignSelf: "flex-end" }}>
-                Highest on-chain PnL wins
+                Highest PnL wins · prize paid to your clicky balance
               </span>
             </div>
           </section>
@@ -318,7 +207,7 @@ export default function Battles() {
             </div>
           </div>
           {list.length === 0 ? (
-            <p className="empty-note">No on-chain battles yet.</p>
+            <p className="empty-note">No battles here yet. New rounds are scheduled automatically every few minutes.</p>
           ) : (
             <div className="tbl-wrap">
               <table className="tbl">
@@ -334,8 +223,9 @@ export default function Battles() {
                 </thead>
                 <tbody>
                   {list.map((b) => {
-                    const joined = Boolean(wallet.address && b.entrants.includes(wallet.address.toLowerCase()));
-                    const canRefund = joined && b.status === "open" && nowSec >= b.startTime && b.playerCount < 2;
+                    const joined = Boolean(wallet.address && b.entrants.includes(wallet.address));
+                    const canRefund =
+                      joined && (b.status === "cancelled" || (b.status === "open" && nowSec >= b.startTime && b.playerCount < 2));
                     return (
                       <tr key={b._id}>
                         <td>
@@ -343,7 +233,7 @@ export default function Battles() {
                             {b.title}
                             <small>
                               #{b.battleId}
-                              {b.winner ? ` · Winner ${shortAddr(b.winner)}` : ""}
+                              {b.winner ? ` · Winner ${b.winner === wallet.address ? "You" : shortAddr(b.winner)}` : ""}
                             </small>
                           </span>
                         </td>
@@ -360,7 +250,7 @@ export default function Battles() {
                             <button
                               className="btn-line"
                               disabled={busyId === `join-${b.battleId}`}
-                              onClick={() => void handleJoin(b.battleId, b.entryFeeRaw)}
+                              onClick={() => void handleJoin(b.battleId, b.entryFee)}
                             >
                               {busyId === `join-${b.battleId}` ? "Joining…" : "Join"}
                             </button>
@@ -385,27 +275,6 @@ export default function Battles() {
           )}
         </section>
       </div>
-
-      {createOpen && (
-        <div className="overlay" onClick={() => setCreateOpen(false)}>
-          <div className="modal" role="dialog" aria-label="Create battle" onClick={(e) => e.stopPropagation()}>
-            <button className="modal-close" aria-label="Close" onClick={() => setCreateOpen(false)}>
-              <Close />
-            </button>
-            <h2 className="modal-title">New Battle</h2>
-            <label className="label muted">Title</label>
-            <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
-            <label className="label muted">Entry Fee (USDC)</label>
-            <input className="field" type="number" min="1" value={entryFee} onChange={(e) => setEntryFee(e.target.value)} />
-            <p className="muted small" style={{ margin: 0 }}>
-              Starts in 2 minutes · 3 minute round · 16 max players · 5% rake.
-            </p>
-            <button className="btn-ink" style={{ height: 42 }} disabled={busyId === "create"} onClick={() => void handleCreate()}>
-              {busyId === "create" ? "Creating on Arc…" : "Create On-Chain Battle"}
-            </button>
-          </div>
-        </div>
-      )}
 
       {fundsOpen && <AddFunds onClose={() => setFundsOpen(false)} />}
     </div>

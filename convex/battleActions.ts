@@ -96,6 +96,18 @@ export const registerBattleJoined = action({
   },
 });
 
+/** Drops a player from a round once their refunded entry account is gone on-chain. */
+export const registerBattleRefunded = action({
+  args: { battleId: v.number(), owner: v.string() },
+  handler: async (ctx, { battleId, owner }): Promise<{ refunded: boolean }> => {
+    const ownerKey = pubkey(owner, "wallet");
+    const entry = await connection().getAccountInfo(entryPda(battlePda(BigInt(battleId)), ownerKey));
+    if (entry) throw new ConvexError("Entry is still open on-chain");
+    await ctx.runMutation(internal.battles.removeEntrant, { battleId, player: ownerKey.toBase58() });
+    return { refunded: true };
+  },
+});
+
 /** Scores entrants by net PnL of settled bets inside the round and pays the winner on-chain. */
 export const settleBattleOnChain = internalAction({
   args: { battleId: v.number() },

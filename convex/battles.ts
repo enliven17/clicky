@@ -107,3 +107,22 @@ export const upcomingBattles = internalQuery({
     return recent.filter((b) => b.status === "open" && b.startTime > now);
   },
 });
+
+export const removeEntrant = internalMutation({
+  args: { battleId: v.number(), player: v.string() },
+  handler: async (ctx, { battleId, player }) => {
+    const b = await ctx.db
+      .query("battles")
+      .withIndex("by_battleId", (q) => q.eq("battleId", battleId))
+      .unique();
+    if (!b || !b.entrants.includes(player)) return;
+    const entrants = b.entrants.filter((e) => e !== player);
+    await ctx.db.patch(b._id, {
+      entrants,
+      playerCount: entrants.length,
+      pot: Math.round(entrants.length * b.entryFee * 100) / 100,
+      // a refund only succeeds on a cancelled round, so mirror that
+      status: b.status === "open" ? "cancelled" : b.status,
+    });
+  },
+});
