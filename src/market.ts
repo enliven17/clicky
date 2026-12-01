@@ -49,9 +49,13 @@ function estimateLocalVol(ticks: Tick[], fallback: number): number {
   return Number.isFinite(v) ? Math.min(maxV, Math.max(minV, v)) : fallback;
 }
 
-/** Swaps are discrete, so the seeded line holds each price until the next swap. */
-function stepPath(raw: Tick[]): Tick[] {
+/** Swaps are discrete, so the seeded line holds each price until the next swap, anchored past the left edge. */
+function stepPath(raw: Tick[], now: number): Tick[] {
   const out: Tick[] = [];
+  const floorT = now - KEEP_SEC;
+  if (raw.length > 0 && raw[0].t > floorT) {
+    out.push({ t: floorT, p: raw[0].p });
+  }
   for (const k of raw) {
     const prev = out[out.length - 1];
     if (prev && k.t > prev.t + 0.2) out.push({ t: k.t - 0.2, p: prev.p });
@@ -93,7 +97,7 @@ export function useLiveFeed(asset: Asset | undefined) {
     const last = ticks[ticks.length - 1].p;
     const line = lines.current.get(pool);
     if (!line) {
-      lines.current.set(pool, { history: stepPath(ticks), target: last, display: last });
+      lines.current.set(pool, { history: stepPath(ticks, Date.now() / 1000), target: last, display: last });
       rerender((n) => n + 1);
     } else {
       line.target = last;

@@ -238,10 +238,26 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   ctx.shadowBlur = 10;
   ctx.beginPath();
   const pts: Array<{ x: number; y: number }> = [];
+  let prevOff: { x: number; y: number } | null = null;
   for (const k of history) {
     const x = xOfT(v, k.t);
-    if (x < -40) continue;
-    pts.push({ x, y: yOfP(v, k.p) });
+    const y = yOfP(v, k.p);
+    if (x < -40) {
+      prevOff = { x, y };
+      continue;
+    }
+    if (pts.length === 0) {
+      if (prevOff) {
+        pts.push(prevOff);
+      } else if (x > -20) {
+        // Carry the earliest known price cleanly to the left edge so the line never floats in mid-air.
+        pts.push({ x: -20, y });
+      }
+    }
+    pts.push({ x, y });
+  }
+  if (pts.length === 0 && prevOff) {
+    pts.push(prevOff, { x: nowX, y: prevOff.y });
   }
   if (pts.length > 0) {
     ctx.moveTo(pts[0].x, pts[0].y);
