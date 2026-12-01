@@ -10,6 +10,8 @@ Brand guidelines and assets: [BRAND.md](BRAND.md).
 
 ## Run
 
+Requires Node.js 20 or newer (React Router 7).
+
 ```bash
 npm install
 npm run dev
@@ -25,3 +27,5 @@ npm run dev
 ## Contracts
 
 Arc testnet contracts (TapVault, BattlePool) live in [`contracts/`](contracts/README.md), built and tested with Foundry.
+
+Security review findings, fixes and validation: [SECURITY_REVIEW.md](SECURITY_REVIEW.md).

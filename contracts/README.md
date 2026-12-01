@@ -46,7 +46,7 @@ forge test
 1. The player calls `usdc.approve(vault, amount)` once, then `deposit(amount)`. This credits the internal balance.
 2. The player taps a cell. The backend returns an EIP-712 `Quote` signed by a `QUOTE_SIGNER_ROLE` key.
 3. The player calls `placeBet(quote, sig)`. The vault debits `stake` and reserves `payout - stake` from the free bankroll.
-4. After `windowStart + windowLength`, the resolver calls `settleBet(id, won)`. On a win, `payout` goes to the player's internal balance. On a loss, the stake and the released reservation go back to the bankroll.
+4. After `windowStart + windowLength` and strictly before `windowEnd + settleTimeout`, the resolver calls `settleBet(id, won)`. On a win, `payout` goes to the player's internal balance. On a loss, the stake and the released reservation go back to the bankroll.
 5. If the resolver has not settled by `windowEnd + settleTimeout` (24h default, snapshotted per bet), the player calls `reclaimStake(id)`.
 6. The player calls `withdraw(amount, to)` at any time, including while paused.
 
@@ -92,7 +92,7 @@ const signature = await signer.signTypedData({
 | `deposit(amount)` | anyone, not paused | needs prior `approve` |
 | `withdraw(amount, to)` | balance owner | never paused |
 | `placeBet(Quote, sig) -> betId` | `quote.player` only, not paused | |
-| `settleBet(betId, won)` / `settleBets(ids, won)` | `RESOLVER_ROLE` | after window end, at most 100 per batch, works while paused |
+| `settleBet(betId, won)` / `settleBets(ids, won)` | `RESOLVER_ROLE` | after window end and before reclaim deadline; at most 100 per batch; works while paused; an expired bet reverts the whole batch |
 | `reclaimStake(betId)` | bet player | after `windowEnd + bet.settleTimeout` |
 | `fundBankroll(amount)` / `withdrawBankroll(amount, to)` | `DEFAULT_ADMIN_ROLE` | withdraw only from free bankroll |
 | `setLimits(minStake, maxPayout, minMultBps, maxMultBps, settleTimeout)` | `DEFAULT_ADMIN_ROLE` | timeout 1h to 7d, min multiplier >= 1.0x |
@@ -111,7 +111,7 @@ Events: `Deposited`, `Withdrawn`, `BankrollFunded`, `BankrollWithdrawn`, `BetPla
 - **The quote signer is trusted for pricing.** A leaked signer key can only produce quotes inside `setLimits` bounds, and each bet is capped by `maxPayout` and backed by the bankroll. Response: `revokeRole(QUOTE_SIGNER_ROLE, key)` plus `pause()`.
 - **Stale-quote option.** A player may hold a signed quote until `expiry` and submit it only if the price moves their way. Keep `expiry` very short (1 to 3 s; Arc finality is under a second) and keep `windowStart` at least one column out.
 - **Timestamp drift.** `windowStart > block.timestamp` is checked against the proposer's timestamp. With 5-second windows, the signer should never quote the current or next-starting column.
-- **Late resolver.** After the timeout, a player who knows they lost can reclaim the stake. This is the intended liveness penalty, so keep the resolver well under 24h.
+- **Late resolver.** At and after the timeout, settlement reverts and the player can reclaim the stake. The resolver cannot race or front-run this refund. This is the intended liveness penalty, so keep the resolver well under 24h.
 - Pause blocks only new risk (`deposit`, `placeBet`). Exits and settlement stay open so a pause never traps funds.
 - USDC has no transfer hooks. `nonReentrant` and CEI are applied anyway. `placeBet`, `settle` and `reclaimStake` make no external calls.
 - USDC sent to the vault directly (not through `deposit` or `fundBankroll`) is not credited and cannot be recovered. This is deliberate: the vault has no sweep function.
@@ -119,38 +119,49 @@ Events: `Deposited`, `Withdrawn`, `BankrollFunded`, `BankrollWithdrawn`, `BetPla
 
 ## BattlePool (sketch)
 
-`createBattle(fee, start, end, maxPlayers <= 64, rakeBps <= 10%)` is `OPERATOR_ROLE`. `join(id)` is allowed before start and pulls the fee. `settle(id, winner)` is `RESOLVER_ROLE`, runs after end, requires the winner to be an entrant, and credits `pot - rake` to `claimable`. `claim(to)` pays out the claimable amount. `cancel(id)` is the operator path, and `refund(id)` is open to entrants once the battle is cancelled or 24h past end without settlement. `withdrawRake(to)` is admin only. It is not wired into the deploy script yet.
+`createBattle(fee, start, end, maxPlayers <= 64, rakeBps <= 10%)` is `OPERATOR_ROLE`. The maximum possible pot (`fee * maxPlayers`) must fit in `uint128`. `join(id)` is allowed before start and pulls the fee. `settle(id, winner)` is `RESOLVER_ROLE`, runs at or after end and strictly before `end + SETTLE_TIMEOUT`, requires at least two entrants and the winner to be an entrant, and credits `pot - rake` to `claimable`. `claim(to)` pays out the claimable amount. `cancel(id)` is the operator path. `refund(id)` is open to entrants once cancelled, at start if fewer than two players joined, or at/after 24h past end without settlement. Expired settlement cannot preempt a refund. `withdrawRake(to)` is admin only. The deploy script creates it alongside TapVault with the same token, admin, admin delay and resolver.
 
 ## Tests
 
 ```bash
-forge test                 # 50 tests: unit, fuzz, invariant
+forge test                 # unit, fuzz, invariant and deploy-script tests
 forge coverage --no-match-coverage "(test|script)" --ir-minimum
 forge snapshot             # writes .gas-snapshot
-forge build --sizes        # TapVault 12.6 kB, BattlePool 8.2 kB runtime (< 24 kB)
+forge build --sizes        # TapVault 12.7 kB, BattlePool 8.5 kB runtime (< 24 kB)
 ```
 
 ## Deploy (Arc testnet)
 
-1. Create a deployer key, then fund it at <https://faucet.circle.com> (Arc Testnet). USDC pays for gas. A deploy simulation estimated about 3.9M gas, roughly 0.18 USDC.
-2. `cp .env.example .env` and fill in `PRIVATE_KEY`, `QUOTE_SIGNER`, `RESOLVER`. Optionally set `ADMIN` and `ADMIN_DELAY`.
-3. Dry run, then broadcast:
+1. Configure a deployer, then fund it at <https://faucet.circle.com> (Arc Testnet). USDC pays for gas. Use the dry run to estimate the cost of deploying both contracts.
+2. Copy `.env.example` to `.env` inside `contracts/` and fill in `PRIVATE_KEY`, `QUOTE_SIGNER`, `RESOLVER`. Optionally set `ADMIN` and `ADMIN_DELAY`. Foundry loads this file locally; never send or commit the key. With a local keystore, leave `PRIVATE_KEY` at zero, set `DEPLOYER_ADDRESS` instead, and add `--account <keystore-name>` to the commands below.
+3. From `contracts/`, confirm the chain ID is `5042002`, dry run, then broadcast:
 
 ```bash
-source .env
+cast chain-id --rpc-url https://rpc.testnet.arc.io
 forge script script/Deploy.s.sol:Deploy --rpc-url https://rpc.testnet.arc.io
 forge script script/Deploy.s.sol:Deploy --rpc-url https://rpc.testnet.arc.io --broadcast
 ```
 
-4. Verify on Blockscout:
+The script prints **both** new addresses. A dry-run address is only a prediction; confirm successful receipts in `broadcast/Deploy.s.sol/5042002/run-latest.json` after broadcast. An address from `dry-run/` is not proof of deployment. For encrypted keystores, perform any password prompt locally; do not put passwords in commands or commit them.
+
+4. Verify both contracts on Blockscout:
 
 ```bash
 forge verify-contract <VAULT> src/TapVault.sol:TapVault \
   --chain-id 5042002 --verifier blockscout --verifier-url https://explorer.testnet.arc.io/api/ \
   --constructor-args $(cast abi-encode "constructor(address,address,uint48,address,address)" \
     0x3600000000000000000000000000000000000000 <ADMIN> <ADMIN_DELAY> <QUOTE_SIGNER> <RESOLVER>)
+
+forge verify-contract <POOL> src/BattlePool.sol:BattlePool \
+  --chain-id 5042002 --verifier blockscout --verifier-url https://explorer.testnet.arc.io/api/ \
+  --constructor-args $(cast abi-encode "constructor(address,address,uint48,address)" \
+    0x3600000000000000000000000000000000000000 <ADMIN> <ADMIN_DELAY> <RESOLVER>)
 ```
 
 5. Seed the house: `cast send 0x3600000000000000000000000000000000000000 "approve(address,uint256)" <VAULT> <amount>`, then `cast send <VAULT> "fundBankroll(uint256)" <amount>`. Both use 6-decimal units and run from the admin key.
 
-The script refuses any `USDC_ADDRESS` whose `decimals()` is not 6. On chain 5042002 it also requires the canonical `0x3600...` address.
+### Replacing an existing deployment
+
+The contracts are not upgradeable; deploying the fixed versions creates new addresses and does not move player balances, bets or battle entries. Before changing an active integration, record the old contracts' balances, open liabilities, roles and limits, and preserve those settings in the replacement as needed. Pause new deposits/bets on the old vault and new joins on the old pool, let existing obligations settle or refund, and keep player withdrawals/claims available. Only free bankroll and accrued rake can be moved by the admin. Update the quote signer's EIP-712 `verifyingContract` and resolver/indexer addresses to the new deployments before enabling new activity. The current frontend is a demo and has no contract addresses to switch.
+
+The script refuses any `USDC_ADDRESS` whose `decimals()` is not 6. On chain 5042002 it also requires the canonical `0x3600...` address. `ADMIN_DELAY` must fit in `uint48`; overflowing values revert instead of silently truncating the transfer delay.
