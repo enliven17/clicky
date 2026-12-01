@@ -28,3 +28,7 @@ dist-ssr
 *.sw?
 
 .vercel
+
+# Solana program build output and generated keypairs
+solana/target/
+solana/.keys/
