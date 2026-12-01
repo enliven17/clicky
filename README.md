@@ -1,0 +1,19 @@
+# Binary
+
+Tap-to-trade price grid. Pick a cell on the live chart; if the price touches that band inside its time window, the bet pays the cell multiplier.
+
+Current state: frontend only. Prices are a simulated feed and the balance is a local demo balance. No chain or wallet integration yet.
+
+## Run
+
+```bash
+npm install
+npm run dev
+```
+
+## Pages
+
+- `/trade` – live grid, asset picker, stake picker, active traders
+- `/battles` – battle lobby
+- `/leaderboard` – weekly rankings
+- `/profile` – profile, referral link, wallet
