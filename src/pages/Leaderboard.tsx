@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { useWallet } from "../chain/wallet";
-import { fmtSigned, userFromAddress } from "../data";
+import { fmtSigned, fmtUsd, userFromAddress } from "../data";
 import { Avatar } from "../components/Avatar";
 import { play } from "../audio";
 import "./pages.css";
@@ -13,10 +13,11 @@ export default function Leaderboard() {
   const wallet = useWallet();
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>("Week");
   const rows = useQuery(api.bets.getLeaderboard, { period }) ?? [];
+  const markets = useQuery(api.bets.getMarketActivity) ?? [];
 
   const top = rows.slice(0, 3);
   const totalPnl = rows.reduce((a, u) => a + Math.max(0, u.pnl), 0);
-  const myIndex = wallet.address ? rows.findIndex((r) => r.player === wallet.address!.toLowerCase()) : -1;
+  const myIndex = wallet.address ? rows.findIndex((r) => r.player === wallet.address) : -1;
   const myRow = myIndex >= 0 ? rows[myIndex] : null;
   const meUser = wallet.address ? userFromAddress(wallet.address) : null;
 
@@ -135,6 +136,36 @@ export default function Leaderboard() {
               </div>
             </section>
           </>
+        )}
+
+        {markets.length > 0 && (
+          <section className="panel">
+            <div className="chip-head" style={{ marginBottom: 12 }}>
+              <span className="chip-no">{String(Math.min(markets.length, 10)).padStart(2, "0")}</span> Top markets (24h)
+            </div>
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Rank</th>
+                    <th>Market</th>
+                    <th className="num">Bets</th>
+                    <th className="num">Volume</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {markets.slice(0, 10).map((m, i) => (
+                    <tr key={m.pool}>
+                      <td className="rank">{String(i + 1).padStart(2, "0")}</td>
+                      <td className="mono">{m.symbol}</td>
+                      <td className="num">{m.bets}</td>
+                      <td className="num">{fmtUsd(m.volume)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         )}
       </div>
     </div>
