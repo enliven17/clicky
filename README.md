@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="brand/mark.svg" alt="clicky" width="56" />
+  <img src="brand/social/x-banner.png" alt="clicky — Tap the grid. Ride the line." width="100%" />
 </p>
-
-<h1 align="center">clicky</h1>
 
 <p align="center">
   <strong>Tap the grid. Ride the line.</strong><br />

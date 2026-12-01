@@ -4,7 +4,7 @@
 
 - **clicky**, always lowercase, one word.
 - Tagline: *Tap the grid. Ride the line.*
-- One-liner: *A tap-to-trade price grid. Five-second windows, paid in USDC, built on Arc.*
+- One-liner: *A tap-to-trade price grid. Five-second windows, paid in USDC, built on Solana.*
 
 ## Mark
 
