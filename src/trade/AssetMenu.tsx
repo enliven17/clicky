@@ -8,6 +8,7 @@ import { play } from "../audio";
 
 type Found = {
   pool: string;
+  baseToken: string;
   name: string;
   symbol: string;
   image?: string;
@@ -86,9 +87,9 @@ export default function AssetMenu({
     setBusy(f.pool);
     setErr(null);
     try {
-      await addPool({ pool: f.pool });
+      const market = await addPool({ pool: f.pool });
       play("select");
-      onSelect(f.pool);
+      onSelect(market.pool);
     } catch (e) {
       setErr(e instanceof ConvexError ? String(e.data) : "Could not open this market");
       play("decline");
@@ -117,7 +118,7 @@ export default function AssetMenu({
         <div className="asset-group">
           <span className="label muted">{busy === "search" ? "Searching CoinGecko…" : `${found.length} liquid pools`}</span>
           {found.map((f) => {
-            const listed = assets.some((a) => a.id === f.pool);
+            const listed = assets.some((a) => a.id === f.baseToken);
             return (
               <button key={f.pool} className="asset-row" disabled={busy === f.pool} onClick={() => void open(f)}>
                 <AssetIcon asset={{ symbol: f.symbol, image: f.image, color: colorFor(f.pool) }} size={32} />
@@ -160,7 +161,7 @@ export default function AssetMenu({
           </div>
         ))
       )}
-      <p className="asset-credit muted">Prices: on-chain swaps via CoinGecko API</p>
+      <p className="asset-credit muted">Prices: live swaps across each token's top Solana pools, via CoinGecko API</p>
     </div>
   );
 }
