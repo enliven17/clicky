@@ -1,23 +1,50 @@
-export type AssetId = "ETH" | "BTC" | "SOL";
+export type AssetCategory = "major" | "meme" | "stock" | "long-tail";
 
+/** A tradable market: one Solana DEX pool, priced by its on-chain swaps (via CoinGecko). */
 export type Asset = {
-  id: AssetId;
-  pair: string;
-  coinbaseProduct: string;
-  binanceSymbol: string;
-  start: number;
+  id: string; // pool address
+  symbol: string;
+  name: string;
+  image?: string;
+  category: AssetCategory;
   step: number; // price band height of one grid row
   vol: number; // baseline std-dev per sqrt(second)
+  price: number;
+  change24h: number;
+  liquidityUsd: number;
+  volume24h: number;
   color: string;
-  glyph: string;
-  soon?: boolean;
 };
 
-export const ASSETS: Asset[] = [
-  { id: "ETH", pair: "ETH-USD", coinbaseProduct: "ETH-USD", binanceSymbol: "ETHUSDT", start: 1710, step: 1, vol: 0.48, color: "#6f7cf0", glyph: "◆" },
-  { id: "BTC", pair: "BTC-USD", coinbaseProduct: "BTC-USD", binanceSymbol: "BTCUSDT", start: 63000, step: 25, vol: 12, color: "#f7931a", glyph: "₿" },
-  { id: "SOL", pair: "SOL-USD", coinbaseProduct: "SOL-USD", binanceSymbol: "SOLUSDT", start: 75, step: 0.05, vol: 0.024, color: "#111111", glyph: "≡" },
-];
+export const CATEGORY_LABEL: Record<AssetCategory, string> = {
+  major: "Majors",
+  meme: "Memecoins",
+  stock: "xStocks",
+  "long-tail": "Long tail",
+};
+
+export function colorFor(key: string) {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  return PALETTE[Math.abs(h) % PALETTE.length];
+}
+
+/** Decimals needed to print multiples of `step` exactly (0.25 -> 2, 5e-9 -> 9). */
+export function stepDigits(step: number) {
+  for (let d = 0; d <= 14; d++) {
+    const x = step * 10 ** d;
+    if (Math.abs(x - Math.round(x)) < 1e-6 * Math.max(1, x)) return d;
+  }
+  return 14;
+}
+
+/** USD price with enough significant digits for anything from $100k BTC to $0.000002 BONK. */
+export function fmtPrice(p: number) {
+  if (!Number.isFinite(p) || p <= 0) return "$–";
+  if (p >= 1) return "$" + p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: p >= 1000 ? 2 : 4 });
+  const digits = Math.min(14, 3 - Math.floor(Math.log10(p)));
+  return "$" + p.toFixed(digits);
+}
 
 export type User = {
   name: string;
@@ -30,19 +57,16 @@ export type User = {
   pnlPct?: number;
 };
 
-const PALETTE = ["#ff5a1f", "#6f7cf0", "#1a9a52", "#f7931a", "#e66bd0", "#5cc0c7", "#9a85e8", "#d9a35e"];
+export const PALETTE = ["#ff5a1f", "#6f7cf0", "#1a9a52", "#f7931a", "#e66bd0", "#5cc0c7", "#9a85e8", "#d9a35e"];
 
+/** Base58 Solana addresses are case-sensitive: never lowercase them. */
 export function userFromAddress(addr: string, extra?: Partial<User>): User {
-  const low = addr.toLowerCase();
-  let h = 0;
-  for (let i = 0; i < low.length; i++) h = (h * 31 + low.charCodeAt(i)) | 0;
-  const color = PALETTE[Math.abs(h) % PALETTE.length];
-  const short = low.length > 10 ? `${low.slice(0, 6)}…${low.slice(-4)}` : low;
+  const short = addr.length > 10 ? `${addr.slice(0, 4)}…${addr.slice(-4)}` : addr;
   return {
     name: short,
-    handle: low.slice(2, 10),
-    color,
-    address: low,
+    handle: addr.slice(0, 8),
+    color: colorFor(addr),
+    address: addr,
     ...extra,
   };
 }
