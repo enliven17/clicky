@@ -15,16 +15,12 @@
     "@solana/wallet-adapter-react": "^0.15.39",
     "@solana/wallet-adapter-react-ui": "^0.9.39",
     "@solana/web3.js": "^1.98.4",
-    "@tanstack/react-query": "^5.108.2",
     "bs58": "^6.0.0",
-    "connectkit": "^1.9.2",
     "convex": "^1.51.0",
     "events": "^3.3.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.18.6",
-    "viem": "^2.58.4",
-    "wagmi": "^3.7.11",
     "ws": "^8.18.3"
   },
   "devDependencies": {
