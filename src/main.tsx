@@ -17,7 +17,8 @@ import Leaderboard from "./pages/Leaderboard";
 import Profile from "./pages/Profile";
 import "./index.css";
 
-const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
+const rawConvexUrl = (import.meta.env.VITE_CONVEX_URL as string | undefined) ?? "";
+const convexUrl = rawConvexUrl.replace(/^\uFEFF/, "").trim();
 const convex = convexUrl ? new ConvexReactClient(convexUrl) : null;
 
 function Layout() {

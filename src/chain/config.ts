@@ -1,7 +1,9 @@
 import { defineChain, type Address } from "viem";
 
+const cleanEnv = (v: unknown) => (typeof v === "string" ? v.replace(/^\uFEFF/, "").trim() : "");
+
 export const ARC_CHAIN_ID = 5042002;
-export const ARC_RPC_URL = import.meta.env.VITE_ARC_RPC_URL || "https://rpc.testnet.arc.io";
+export const ARC_RPC_URL = cleanEnv(import.meta.env.VITE_ARC_RPC_URL) || "https://rpc.testnet.arc.io";
 export const ARC_EXPLORER_URL = "https://explorer.testnet.arc.io";
 export const ARC_FAUCET_URL = "https://faucet.circle.com";
 export const ARC_USDC_ADDRESS = "0x3600000000000000000000000000000000000000" as const;
@@ -26,8 +28,8 @@ export type ChainAddresses = {
 };
 
 let runtimeAddresses: ChainAddresses = {
-  tapVault: ((import.meta.env.VITE_TAP_VAULT_ADDRESS as string | undefined) || "") as Address | "",
-  battlePool: ((import.meta.env.VITE_BATTLE_POOL_ADDRESS as string | undefined) || "") as Address | "",
+  tapVault: cleanEnv(import.meta.env.VITE_TAP_VAULT_ADDRESS) as Address | "",
+  battlePool: cleanEnv(import.meta.env.VITE_BATTLE_POOL_ADDRESS) as Address | "",
   usdc: ARC_USDC_ADDRESS,
 };
 
