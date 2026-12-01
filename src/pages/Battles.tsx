@@ -37,7 +37,7 @@ function Featured({ b }: { b: Battle }) {
   return (
     <section className="card featured">
       <div className="featured-main">
-        <span className="ascii-rule">// main event</span>
+        <span className="eyebrow mono">main event</span>
         <h2>{b.title}</h2>
         <dl className="kv">
           <div>

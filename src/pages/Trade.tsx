@@ -3,7 +3,7 @@ import { ASSETS, ME, STAKES, TRADERS, fmtUsd, type AssetId } from "../data";
 import { COL_SEC, multiplier, touched, type Tick } from "../grid";
 import { usePriceFeeds } from "../price";
 import { addBalance, getBalance, useBalance } from "../store";
-import { CELL, cellAt, draw, firstBettableCol, type Bet, type Fx, type View } from "../trade/renderGrid";
+import { CELL, MAX_CELL, MIN_CELL, cellAt, draw, firstBettableCol, type Bet, type Fx, type View } from "../trade/renderGrid";
 import { play, setIntensity, unlockAudio } from "../audio";
 import { AssetIcon, Avatar } from "../components/Avatar";
 import AddFunds from "../components/AddFunds";
@@ -27,6 +27,7 @@ export default function Trade() {
   const crowdHits = useRef(new Set<string>());
   const hover = useRef<{ col: number; row: number } | null>(null);
   const view = useRef<View | null>(null);
+  const cell = useRef(CELL);
   const live = useRef({ assetId, stake, crowd });
   live.current = { assetId, stake, crowd };
 
@@ -68,7 +69,7 @@ export default function Trade() {
       }
       setIntensity(bets.current.filter((b) => b.status === "open").length >= 4 ? 2 : bets.current.some((b) => b.status === "open") ? 1 : 0);
 
-      const v: View = { W, H, now, center, nowX: Math.round(W * 0.39), asset: a };
+      const v: View = { W, H, now, center, nowX: Math.round(W * 0.39), asset: a, cell: cell.current };
       view.current = v;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       draw({
@@ -93,6 +94,18 @@ export default function Trade() {
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, [feeds]);
+
+  // wheel / trackpad pinch zooms the grid (both axes), like the reference app
+  useEffect(() => {
+    const el = canvas.current!;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+      cell.current = Math.min(MAX_CELL, Math.max(MIN_CELL, cell.current * factor));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   // Alt+1..7 stake shortcuts
   useEffect(() => {
@@ -167,7 +180,6 @@ export default function Trade() {
         onPointerMove={onMove}
         onPointerLeave={() => (hover.current = null)}
         onPointerDown={onTap}
-        style={{ "--cell": `${CELL}px` } as React.CSSProperties}
       />
 
       {menu && <div className="backdrop" onClick={() => toggleMenu(menu)} />}

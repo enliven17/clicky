@@ -6,14 +6,12 @@ export function AsciiHead({ title, tag, children }: { title: string; tag: string
     <header className="ascii-head">
       <div className="ascii-head-row">
         <div>
-          <div className="ascii-rule">// {tag}</div>
+          <div className="eyebrow mono">{tag}</div>
           <h1>{title}</h1>
         </div>
         {children}
       </div>
-      <div className="ascii-rule" aria-hidden>
-        {"─".repeat(160)}
-      </div>
+      <div className="head-rule" aria-hidden />
     </header>
   );
 }

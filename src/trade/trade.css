@@ -9,9 +9,9 @@
 
 .trade-canvas {
   position: absolute;
-  inset: 0;
+  inset: 0 0 76px 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% - 76px);
   touch-action: none;
 }
 
@@ -25,7 +25,7 @@
 
 .trade-tl {
   top: 28px;
-  left: calc(var(--nav-w, 244px) + 20px);
+  left: 20px;
   transition: left 0.25s ease;
 }
 
@@ -35,13 +35,13 @@
 }
 
 .trade-bl {
-  bottom: 42px;
-  left: calc(var(--nav-w, 244px) + 20px);
+  bottom: 96px;
+  left: 20px;
   transition: left 0.25s ease;
 }
 
 .trade-br {
-  bottom: 42px;
+  bottom: 96px;
   right: 30px;
   display: flex;
   flex-direction: column;

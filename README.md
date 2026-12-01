@@ -19,6 +19,8 @@ Brand guidelines: [BRAND.md](BRAND.md).
 
 ## Pages
 
+- `/` – landing page
+
 - `/trade` – live grid, asset picker, stake picker, active traders
 - `/battles` – battle lobby
 - `/leaderboard` – weekly rankings

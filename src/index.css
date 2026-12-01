@@ -1,26 +1,36 @@
 :root {
-  /* neutral surfaces */
-  --bg: #0a0a0b;
-  --surface: #111113;
-  --surface-2: #17171a;
-  --surface-3: #1e1e22;
-  --border: #232327;
-  --border-strong: #303036;
-  --text: #ededef;
-  --text-2: #a1a1aa;
-  --text-3: #64646c;
+  /* night */
+  --bg: #0c0d10;
+  --surface: #121318;
+  --surface-2: #181a20;
+  --surface-3: #1f2129;
+  --border: #252731;
+  --border-strong: #343744;
+  --text: #f2efe8;
+  --text-2: #a9a69d;
+  --text-3: #6d6b66;
 
-  /* brand: the logo's amber, used sparingly */
-  --brand: #f5a524;
-  /* direction of money */
+  /* brand: helmet gold */
+  --brand: #ffb547;
+  --brand-2: #ffd08a;
+  --brand-ink: #1a1206;
+  --brand-a12: #ffb5471f;
+  --brand-a24: #ffb5473d;
+
+  /* day sections */
+  --cream: #efe6d2;
+  --cream-2: #e4d8bf;
+  --cream-ink: #17140f;
+
   --up: #3fb950;
   --down: #f85149;
 
-  --radius: 10px;
-  --font-body: "Inter", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --radius: 12px;
+  --font-body: "Space Grotesk", system-ui, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, monospace;
+  --font-dot: "Doto", "Space Mono", monospace;
 
-  /* aliases still read by trade / settings / add-funds styles */
+  /* aliases read by trade / settings / add-funds styles */
   --ink-0: var(--bg);
   --ink-1: var(--bg);
   --ink-2: var(--surface);
@@ -30,10 +40,10 @@
   --ink-mute: var(--text-3);
   --chrome-1: var(--text);
   --chrome-2: var(--text-2);
-  --gold-2: var(--text);
-  --gold-3: var(--text-2);
+  --gold-2: var(--brand);
+  --gold-3: var(--brand);
   --led-green: var(--up);
-  --led-pink: var(--text);
+  --led-pink: var(--brand);
   --wine-200: var(--text-2);
   --wine-400: var(--text-2);
   --wine-500: var(--text-3);
@@ -44,13 +54,13 @@
   --wine-a12: #ffffff0a;
   --wine-a20: #ffffff12;
   --wine-a32: var(--border);
-  --rose-200: var(--text);
-  --rose-300: var(--text);
-  --rose-400: var(--text);
-  --rose-500: var(--text);
+  --rose-200: var(--brand-2);
+  --rose-300: var(--brand);
+  --rose-400: var(--brand);
+  --rose-500: var(--brand);
   --rose-600: var(--border-strong);
   --rose-800: var(--surface-3);
-  --rose-a20: #ffffff0f;
+  --rose-a20: var(--brand-a12);
   --rose-a32: var(--border);
   --rose-a48: var(--border-strong);
   --lime: var(--up);

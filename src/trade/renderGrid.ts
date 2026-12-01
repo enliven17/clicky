@@ -1,7 +1,9 @@
 import { COL_SEC, cellHash, multiplier, touched, type Tick } from "../grid";
 import type { Asset } from "../data";
 
-export const CELL = 97;
+export const CELL = 97; // default cell size in px; the view zooms it
+export const MIN_CELL = 44;
+export const MAX_CELL = 180;
 
 export type Bet = {
   id: number;
@@ -24,12 +26,13 @@ export type View = {
   center: number;
   nowX: number;
   asset: Asset;
+  cell: number; // px per grid cell, changed by zoom
 };
 
-export const xOfT = (v: View, t: number) => v.nowX + ((t - v.now) / COL_SEC) * CELL;
-export const yOfP = (v: View, p: number) => v.H / 2 - ((p - v.center) / v.asset.step) * CELL;
-export const tOfX = (v: View, x: number) => v.now + ((x - v.nowX) / CELL) * COL_SEC;
-export const pOfY = (v: View, y: number) => v.center + ((v.H / 2 - y) / CELL) * v.asset.step;
+export const xOfT = (v: View, t: number) => v.nowX + ((t - v.now) / COL_SEC) * v.cell;
+export const yOfP = (v: View, p: number) => v.H / 2 - ((p - v.center) / v.asset.step) * v.cell;
+export const tOfX = (v: View, x: number) => v.now + ((x - v.nowX) / v.cell) * COL_SEC;
+export const pOfY = (v: View, y: number) => v.center + ((v.H / 2 - y) / v.cell) * v.asset.step;
 
 export const firstBettableCol = (now: number) => Math.floor(now / COL_SEC) + 2;
 
@@ -49,7 +52,8 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 function cellRect(v: View, col: number, row: number) {
   const x = xOfT(v, col * COL_SEC);
   const y = yOfP(v, (row + 1) * v.asset.step);
-  return { x: x + 3, y: y + 3, w: CELL - 6, h: CELL - 6 };
+  const pad = Math.max(2, v.cell * 0.03);
+  return { x: x + pad, y: y + pad, w: v.cell - pad * 2, h: v.cell - pad * 2 };
 }
 
 function userGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, n: number, alpha: number) {
@@ -60,10 +64,13 @@ function userGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, n: numbe
   ctx.beginPath();
   ctx.ellipse(x, y + 3.5, 4.4, 2.8, 0, Math.PI, 0);
   ctx.fill();
-  ctx.font = "600 11px Inter";
+  ctx.font = "600 11px Space Grotesk";
   ctx.textAlign = "left";
   ctx.fillText(String(n), x + 7, y + 4);
 }
+
+/** Font size that follows the zoom level, never unreadably small. */
+const fs = (v: View, base: number) => Math.max(8, Math.round(base * Math.min(1.3, v.cell / CELL)));
 
 const fmtMult = (m: number) => (m >= 10 ? m.toFixed(1) : m.toFixed(2));
 
@@ -137,7 +144,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
         if (t0 + COL_SEC < now) {
           if (t0 > history[0].t && touched(history, t0, t0 + COL_SEC, r * step, (r + 1) * step)) {
             ctx.fillStyle = rose(0.35);
-            ctx.font = "500 17px Inter";
+            ctx.font = "500 17px Space Grotesk";
             ctx.textAlign = "center";
             ctx.fillText(`+$${(5 + h * 60).toFixed(2)}`, x + w / 2, y + hh / 2 + 6);
           }
@@ -162,9 +169,9 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
       const m = multiplier(price, r * step, (r + 1) * step, t0 - now, asset.vol);
       const { x, y, w, h } = cellRect(v, c, r);
       ctx.fillStyle = wine(alpha);
-      ctx.font = "15px JetBrains Mono";
+      ctx.font = `${fs(v, 15)}px Space Mono`;
       ctx.fillText(fmtMult(m), x + w - 13, y + h - 6);
-      ctx.font = "11px JetBrains Mono";
+      ctx.font = `${fs(v, 11)}px Space Mono`;
       ctx.fillText("x", x + w - 4, y + h - 6);
     }
   }
@@ -179,7 +186,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = "#fff";
-    ctx.font = "700 16px Inter";
+    ctx.font = `700 ${fs(v, 16)}px Space Grotesk`;
     ctx.textAlign = "center";
     ctx.fillText(`$${stake}`, x + w / 2, y + h / 2 + 5);
   }
@@ -209,9 +216,9 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
     ctx.shadowBlur = 0;
     ctx.fillStyle = b.status === "lost" ? "#64646c" : "#0a0a0b";
     ctx.textAlign = "center";
-    ctx.font = "700 17px Inter";
+    ctx.font = `700 ${fs(v, 17)}px Space Grotesk`;
     ctx.fillText(`$${b.amount}`, 0, 2);
-    ctx.font = "600 10px Inter";
+    ctx.font = `600 ${fs(v, 10)}px Space Grotesk`;
     ctx.globalAlpha *= 0.7;
     ctx.fillText(`${fmtMult(b.mult)}x`, 0, 17);
     ctx.restore();
@@ -268,7 +275,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
 
   // price axis
   ctx.textAlign = "right";
-  ctx.font = "16px JetBrains Mono";
+  ctx.font = "16px Space Mono";
   const digits = step < 1 ? 2 : 0;
   for (let r = r0; r <= r1; r++) {
     const y = yOfP(v, r * step);
@@ -289,7 +296,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
 
   // time axis
   ctx.textAlign = "center";
-  ctx.font = "14px JetBrains Mono";
+  ctx.font = "14px Space Mono";
   for (let c = c0; c <= c1; c++) {
     if (c % 2) continue;
     const x = xOfT(v, c * COL_SEC);
@@ -353,7 +360,7 @@ function drawFx(ctx: CanvasRenderingContext2D, v: View, fx: Fx[]) {
     const ta = age < 1.1 ? 1 : Math.max(0, 1 - (age - 1.1) / 0.5);
     const rise = -14 - ease * 22;
     ctx.globalAlpha = ta * (f.mine ? 1 : 0.7);
-    ctx.font = `600 ${Math.round((f.mine ? 18 : 13) * (f.big ? 1.15 : 1))}px JetBrains Mono`;
+    ctx.font = `600 ${Math.round((f.mine ? 18 : 13) * (f.big ? 1.15 : 1))}px Space Mono`;
     ctx.textAlign = "center";
     ctx.lineJoin = "round";
     ctx.lineWidth = 4;

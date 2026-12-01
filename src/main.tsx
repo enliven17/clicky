@@ -1,28 +1,28 @@
-import { StrictMode, useEffect, useState } from "react";
-import { unlockAudio } from "./audio";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { unlockAudio } from "./audio";
 import "./index.css";
 import "./base.css";
-import Sidebar from "./components/Sidebar";
+import { AppDock } from "./components/Dock";
+import Landing from "./landing/Landing";
 import Trade from "./pages/Trade";
 import Battles from "./pages/Battles";
 import Leaderboard from "./pages/Leaderboard";
 import Profile from "./pages/Profile";
 
-function Layout() {
-  const [collapsed, setCollapsed] = useState(false);
+function AppLayout() {
   // browsers block audio until the first user gesture
   useEffect(() => {
     window.addEventListener("pointerdown", unlockAudio, { once: true });
     return () => window.removeEventListener("pointerdown", unlockAudio);
   }, []);
   return (
-    <div className="app" style={{ "--nav-w": collapsed ? "76px" : "244px" } as React.CSSProperties}>
-      <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
+    <div className="app">
       <main className="main">
         <Outlet />
       </main>
+      <AppDock />
     </div>
   );
 }
@@ -31,13 +31,14 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
       <Routes>
-        <Route element={<Layout />}>
+        <Route path="/" element={<Landing />} />
+        <Route element={<AppLayout />}>
           <Route path="/trade" element={<Trade />} />
           <Route path="/battles" element={<Battles />} />
           <Route path="/leaderboard" element={<Leaderboard />} />
           <Route path="/profile" element={<Profile />} />
-          <Route path="*" element={<Navigate to="/trade" replace />} />
         </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   </StrictMode>,

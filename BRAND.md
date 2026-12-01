@@ -1,70 +1,91 @@
 # One More Tap — brand kit
 
-## Name
+## Name and line
 
-**One More Tap**. Written in lowercase as a wordmark (`one more tap`) and in title case in prose. Short form: **OMT**.
+- **One More Tap** in prose, `one more tap` (lowercase) as the wordmark, **OMT** as the short form.
+- Tagline: *Tap the grid. Ride the line.*
+- One-liner: *A tap-to-trade price grid. Five-second windows, paid in USDC, built on Arc.*
 
-Tagline: *Tap the grid. Ride the line.*
+## Mark and wordmark
 
-## Logo
+| Asset | File |
+|---|---|
+| Mark (vector) | `brand/mark.svg` (also served as the favicon from `public/brand/mark.svg`) |
+| Wordmark on dark | `brand/wordmark-on-dark.png` |
+| Wordmark on light / on gold | `brand/wordmark-on-light.png` |
+| In code | `src/components/Logo.tsx` (`<Mark />`, `<Wordmark />`, `<Logo />`) |
 
-- File: `public/brand/logo-mark.png` (flat robot head, amber shell, three rows of LED dots).
-- Always next to the lowercase wordmark set in JetBrains Mono 600, or alone as an app icon / favicon.
-- Minimum size 20 px. Clear space around it equal to half its height.
-- Do not recolor, add effects or gradients, rotate, or place it on busy backgrounds.
+The mark is a gold robot helmet with a 3 × 5 LED dot visor: the top row full gold, the middle row light gold, the bottom row faded. It is our own drawing.
+
+- Minimum size 20 px. Clear space: half the mark's height on every side.
+- On gold backgrounds use the one-color version (`<Mark mono />` with dark ink).
+- Do not stretch, rotate, recolor the dots, add glow, or put it on busy photos without a solid chip behind it.
 
 ## Color
 
-The interface is neutral. Color carries meaning, it is not decoration.
-
 | Token | Hex | Use |
 |---|---|---|
-| `--bg` | `#0a0a0b` | page background |
-| `--surface` | `#111113` | cards, inputs |
-| `--surface-2` | `#17171a` | hover, active nav |
-| `--border` | `#232327` | dividers, card borders |
-| `--text` | `#ededef` | primary text, primary buttons |
-| `--text-2` | `#a1a1aa` | secondary text |
-| `--text-3` | `#64646c` | labels, ascii rules |
-| `--brand` | `#f5a524` | the logo; at most one highlight per screen (e.g. a countdown) |
-| `--up` | `#3fb950` | gains, wins, live |
-| `--down` | `#f85149` | losses, errors |
+| Night `--bg` | `#0c0d10` | default background |
+| Surface `--surface` | `#121318` | cards, inputs |
+| Border `--border` | `#252731` | dividers |
+| Text `--text` | `#f2efe8` | body text on night |
+| Text 2 `--text-2` | `#a9a69d` | secondary |
+| **Helmet gold** `--brand` | `#ffb547` | headlines, primary actions, the mark |
+| Gold light `--brand-2` | `#ffd08a` | hover, second dot row |
+| Gold ink `--brand-ink` | `#1a1206` | text on gold |
+| Cream `--cream` | `#efe6d2` | light "day" sections |
+| Up / Down | `#3fb950` / `#f85149` | PnL only |
 
-No gradients, glows or neon.
+Rhythm: mostly night, one cream section in the middle of a page, one full-gold closing section. Gold is the only accent color.
 
 ## Type
 
-- **Inter** for UI text: 400 / 500 / 600.
-- **JetBrains Mono** for every number (prices, PnL, balances, multipliers), handles, timestamps and ascii details.
-- Page titles: Inter 600, 24 px. Section labels: mono 12 px in `--text-3`.
+| Role | Typeface | Notes |
+|---|---|---|
+| Headlines, UI | **Space Grotesk** 400–600 | large headlines at weight 400, tracking −3.5% |
+| Labels, buttons, numbers | **Space Mono** 400/700 | eyebrows uppercase, tracking +14% |
+| Statements, big numbers | **Doto** 800–900 | dot-matrix, like an LED wall; caps only, short phrases |
 
-## ASCII details
+All three are free Google Fonts.
 
-Small, quiet, monochrome. Used for structure, never as decoration.
+## Graphic language
 
-- Section labels: `// wallet`, `// rankings / week`
-- Rules under page titles: `────────`
-- Empty states: the small robot
+- **Scanlines** over photos (thin horizontal lines, multiply).
+- **Corner marks**: small gold `+` crosses at frame corners.
+- **Gold grid** at low opacity behind type; a perspective floor grid on the closing section.
+- **Pixel mosaics** in gold shades for abstract fills.
+- **`+` buttons**: a solid gold square with a plus, then an outlined label. The plus turns 90° on hover.
+- Floating **bottom navigation dock** on every page.
 
-```
-  .-------.
- |  [===]  |
- |   ___   |
-  '-------'
-    |   |
-```
+## Photography
 
-## Avatars
+People wear our own robot helmets: a mirror-gold egg-shaped helmet with a vertical slot visor, and a brushed chrome helmet with a horizontal LED-dot band. Night city, stages, LED walls, amber haze. Grade: desaturated, warm highlights, deep blacks.
+Files: `public/media/hero.jpg`, `portrait.jpg`, `duo.jpg`, `booth.jpg`.
 
-Flat SVG robot heads generated from the user's handle (`src/components/Avatar.tsx`): one of three head shapes, four visor types, a muted shell color and a single light color. No photos, no gradients.
+Never use real artists' helmets, logos, album art or lyrics.
+
+## Social
+
+| Asset | Size | File |
+|---|---|---|
+| X profile picture | 400 × 400 | `brand/social/x-avatar.png` |
+| X header | 1500 × 500 | `brand/social/x-banner.png` |
+| LinkedIn banner | 1584 × 396 | `brand/social/linkedin-banner.png` |
+
+Source: `brand/social/source.html`. Open it in a browser and capture each board at 1× to regenerate.
+X and LinkedIn crop the bottom-left corner for the profile picture, so the copy starts 420+ px from the left.
 
 ## Voice
 
-Short, direct, plain. Numbers before adjectives.
+Short, confident, plain. Numbers before adjectives.
 
-- Do: "Starts in 23:13:57", "No trades yet. Tap a cell on the grid to place your first one."
-- Don't: hype, emoji, exclamation marks, quoting or paraphrasing song lyrics.
+- Do: "Five-second windows.", "Head to head. Three minutes.", "No charts to read, no orders to manage."
+- Don't: hype words, emoji, exclamation marks, financial promises.
+
+## Motion
+
+Reveal on scroll (fade + 28 px rise), dot-matrix text that decodes through glyphs, a light beam sweeping pinned frames, count-up numbers, sticky stacking cards, a slow zoom on hero photos, and a scrolling ticker. Everything respects `prefers-reduced-motion`.
 
 ## Sound
 
-All audio is synthesized in the browser (`src/audio.ts`). Effects are short and soft; music is a three-level generative loop that follows trading activity.
+All sound is synthesized in the browser (`src/audio.ts`): short soft effects and a three-level generative music loop that follows trading activity.

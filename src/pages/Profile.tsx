@@ -74,7 +74,7 @@ export default function Profile() {
         <div className="profile-grid">
           <section className="card panel">
             <header className="panel-head">
-              <span className="ascii-rule">// wallet</span>
+              <span className="eyebrow mono">wallet</span>
               <button className="faint small mono addr" onClick={() => setShowAddr((s) => !s)}>
                 {showAddr ? ADDRESS : `${ADDRESS.slice(0, 8)}…${ADDRESS.slice(-5)}`} <Eye size={14} />
               </button>
@@ -96,7 +96,7 @@ export default function Profile() {
 
           <section className="card panel">
             <header className="panel-head">
-              <span className="ascii-rule">// referrals</span>
+              <span className="eyebrow mono">referrals</span>
               <span className="badge">10% of fees</span>
             </header>
             <div className="ref-link mono">
@@ -120,7 +120,7 @@ export default function Profile() {
 
         <section className="card">
           <header className="panel-head pad">
-            <span className="ascii-rule">// recent activity</span>
+            <span className="eyebrow mono">recent activity</span>
           </header>
           <Empty title="No trades yet" hint="Tap a cell on the Trade grid to place your first one." />
         </section>
