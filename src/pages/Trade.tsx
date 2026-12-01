@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { ASSETS, ME, STAKES, TRADERS, fmtUsd, type AssetId } from "../data";
-import { COL_SEC, multiplier, touched, type Tick } from "../grid";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useAction, useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import { ASSETS, STAKES, fmtUsd, userFromAddress, type AssetId } from "../data";
+import { COL_SEC, multiplier } from "../grid";
 import { usePriceFeeds } from "../price";
-import { addBalance, getBalance, useBalance } from "../store";
+import { getAddresses } from "../chain/config";
+import { placeBetWithSession } from "../chain/session";
+import { useWallet } from "../chain/wallet";
+import { optimisticBalanceDelta, useVaultState } from "../store";
 import { CELL, MAX_CELL, MIN_CELL, cellAt, draw, firstBettableCol, type Bet, type Fx, type View } from "../trade/renderGrid";
 import { play, setIntensity, unlockAudio } from "../audio";
 import { AssetIcon, Avatar } from "../components/Avatar";
@@ -13,16 +18,29 @@ import "../trade/trade.css";
 type Menu = "asset" | "stake" | "online" | null;
 
 export default function Trade() {
-  const { feeds, prices } = usePriceFeeds(ASSETS);
-  const balance = useBalance();
-  const [assetId, setAssetId] = useState<AssetId>("???");
-  const [stake, setStake] = useState(50);
+  const { feeds, prices, vols, status: feedStatus, source: feedSource } = usePriceFeeds(ASSETS);
+  const wallet = useWallet();
+  const vault = useVaultState();
+  const requestQuote = useAction(api.quote.requestQuote);
+  const registerBet = useAction(api.settle.registerBet);
+
+  const playerBets = useQuery(
+    api.bets.getPlayerBets,
+    wallet.address ? { player: wallet.address.toLowerCase() } : "skip",
+  );
+  const recentBets = useQuery(api.bets.getRecentBets);
+
+  const [assetId, setAssetId] = useState<AssetId>("ETH");
+  const [stake, setStake] = useState(5);
   const [menu, setMenu] = useState<Menu>(null);
-  const [funds, setFunds] = useState(false);
+  const [fundsTab, setFundsTab] = useState<"Deposit" | "Withdraw" | "1-Click" | null>(null);
   const [crowd, setCrowd] = useState(true);
+  const [toast, setToast] = useState<string | null>(null);
 
   const canvas = useRef<HTMLCanvasElement>(null);
-  const bets = useRef<Bet[]>([]);
+  const localPending = useRef<Bet[]>([]);
+  const betsRef = useRef<Bet[]>([]);
+  const settledSeen = useRef(new Set<number>());
   const fx = useRef<Fx[]>([]);
   const crowdHits = useRef(new Set<string>());
   const hover = useRef<{ col: number; row: number } | null>(null);
@@ -31,15 +49,98 @@ export default function Trade() {
   const live = useRef({ assetId, stake, crowd });
   live.current = { assetId, stake, crowd };
 
+  // Touch pinch-to-zoom pointer tracking
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinchDist = useRef<number | null>(null);
+  const didPinch = useRef(false);
+
   const asset = ASSETS.find((a) => a.id === assetId)!;
 
-  const [openCount, setOpenCount] = useState(0);
+  // Sync Convex on-chain bets into canvas bet list + trigger win FX & balance refresh on settlement
   useEffect(() => {
-    const id = setInterval(() => setOpenCount(bets.current.filter((b) => b.status === "open").length), 300);
-    return () => clearInterval(id);
-  }, []);
+    if (!playerBets) return;
+    const mapped: Bet[] = [];
+    let anyNewSettlement = false;
 
-  // render loop
+    for (const b of playerBets) {
+      const status: Bet["status"] = b.status === "won" ? "won" : b.status === "lost" || b.status === "refunded" ? "lost" : "open";
+      const mult = b.multiplierBps / 10_000;
+      mapped.push({
+        id: b.betId,
+        asset: b.assetId,
+        col: b.col,
+        row: b.row,
+        amount: b.stake,
+        mult,
+        status,
+        resolvedAt: b.settledAt ? performance.now() - Math.max(0, Date.now() - b.settledAt) : undefined,
+      });
+
+      if (status !== "open" && !settledSeen.current.has(b.betId)) {
+        settledSeen.current.add(b.betId);
+        // Only trigger audio/FX for freshly settled bets (within last 15s)
+        if (b.settledAt && Date.now() - b.settledAt < 15_000) {
+          anyNewSettlement = true;
+          if (status === "won") {
+            const a2 = ASSETS.find((x) => x.id === b.assetId);
+            const big = mult >= 5;
+            if (a2 && b.assetId === live.current.assetId) {
+              fx.current.push({
+                t: (b.col + 0.5) * COL_SEC,
+                p: (b.row + 0.5) * a2.step,
+                born: performance.now(),
+                amount: b.payout,
+                mine: true,
+                big,
+                seed: Math.random() * 6,
+              });
+            }
+            play(big ? "bigWin" : "win");
+          }
+        }
+      }
+    }
+
+    // Drop optimistic pending entries that are now confirmed in Convex
+    const confirmedKeys = new Set(mapped.map((m) => `${m.asset}:${m.col}:${m.row}`));
+    localPending.current = localPending.current.filter((p) => !confirmedKeys.has(`${p.asset}:${p.col}:${p.row}`));
+    betsRef.current = [...mapped, ...localPending.current];
+
+    if (anyNewSettlement) {
+      void vault.refresh();
+    }
+  }, [playerBets, vault]);
+
+  // Real active traders aggregated from Convex recent on-chain bets
+  const activeTraders = useMemo(() => {
+    const map = new Map<string, { trades: number; volume: number; pnl: number }>();
+    for (const b of recentBets ?? []) {
+      const cur = map.get(b.player) ?? { trades: 0, volume: 0, pnl: 0 };
+      cur.trades += 1;
+      cur.volume += b.stake;
+      if (b.status === "won") cur.pnl += b.payout - b.stake;
+      else if (b.status === "lost") cur.pnl -= b.stake;
+      map.set(b.player, cur);
+    }
+    return [...map.entries()].map(([addr, s]) =>
+      userFromAddress(addr, {
+        trades: s.trades,
+        volume: `$${compact(s.volume)}`,
+        pnl: Math.round(s.pnl * 100) / 100,
+        pnlPct: s.volume > 0 ? Math.round((s.pnl / s.volume) * 1000) / 10 : 0,
+      }),
+    );
+  }, [recentBets]);
+
+  const openCount = (playerBets ?? []).filter((b) => b.status === "open").length + localPending.current.length;
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Canvas render loop
   useEffect(() => {
     const el = canvas.current!;
     const ctx = el.getContext("2d")!;
@@ -51,7 +152,12 @@ export default function Trade() {
       const { assetId, stake, crowd } = live.current;
       const a = ASSETS.find((x) => x.id === assetId)!;
       const history = feeds[a.id];
-      const price = history.at(-1)!.p;
+      const latest = history[history.length - 1];
+      if (!latest) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      const price = latest.p;
       const now = Date.now() / 1000;
       const dpr = window.devicePixelRatio || 1;
       const W = el.clientWidth;
@@ -60,29 +166,24 @@ export default function Trade() {
         el.width = W * dpr;
         el.height = H * dpr;
       }
-      if (lastAsset !== assetId) {
+      if (lastAsset !== assetId || center === 0) {
         center = price;
         lastAsset = assetId;
       }
       center += (price - center) * 0.04;
 
-      for (const b of resolveBets(bets.current, feeds, now)) {
-        const a2 = ASSETS.find((x) => x.id === b.asset)!;
-        const big = b.mult >= 5;
-        if (b.asset === assetId)
-          fx.current.push({ t: (b.col + 0.5) * COL_SEC, p: (b.row + 0.5) * a2.step, born: performance.now(), amount: b.amount * b.mult, mine: true, big, seed: Math.random() * 6 });
-        play(big ? "bigWin" : "win");
-      }
-      setIntensity(bets.current.filter((b) => b.status === "open").length >= 4 ? 2 : bets.current.some((b) => b.status === "open") ? 1 : 0);
+      const openNow = betsRef.current.filter((b) => b.status === "open").length;
+      setIntensity(openNow >= 4 ? 2 : openNow > 0 ? 1 : 0);
 
-      const v: View = { W, H, now, center, nowX: Math.round(W * 0.39), asset: a, cell: cell.current };
+      const dynAsset = { ...a, vol: vols[a.id] ?? a.vol };
+      const v: View = { W, H, now, center, nowX: Math.round(W * (W < 640 ? 0.28 : 0.39)), asset: dynAsset, cell: cell.current };
       view.current = v;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       draw({
         ctx,
         v,
         history,
-        bets: bets.current,
+        bets: betsRef.current,
         hover: hover.current,
         stake,
         crowd,
@@ -99,9 +200,9 @@ export default function Trade() {
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [feeds]);
+  }, [feeds, vols]);
 
-  // wheel / trackpad pinch zooms the grid on both axes
+  // Desktop wheel / trackpad pinch zoom
   useEffect(() => {
     const el = canvas.current!;
     const onWheel = (e: WheelEvent) => {
@@ -135,42 +236,112 @@ export default function Trade() {
     return cellAt(v, e.clientX - r.left, e.clientY - r.top);
   };
 
-  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const cell = pointCell(e);
-    const ok = cell && view.current && cell.col >= firstBettableCol(view.current.now);
-    hover.current = ok ? cell : null;
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      pinchDist.current = Math.hypot(a.x - b.x, a.y - b.y);
+      didPinch.current = true;
+      return;
+    }
+    if (e.pointerType === "mouse") {
+      void handleTap(e);
+    }
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pointers.current.has(e.pointerId)) {
+      pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (pointers.current.size === 2 && pinchDist.current) {
+      const [a, b] = [...pointers.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const factor = dist / pinchDist.current;
+      pinchDist.current = dist;
+      cell.current = Math.min(MAX_CELL, Math.max(MIN_CELL, cell.current * factor));
+      return;
+    }
+    const c = pointCell(e);
+    const ok = c && view.current && c.col >= firstBettableCol(view.current.now);
+    hover.current = ok ? c : null;
     e.currentTarget.style.cursor = ok ? "pointer" : "default";
   };
 
-  const onTap = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const wasSingleTouch = e.pointerType !== "mouse" && pointers.current.size === 1 && !didPinch.current;
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size === 0) {
+      pinchDist.current = null;
+      didPinch.current = false;
+    }
+    if (wasSingleTouch) {
+      void handleTap(e);
+    }
+  };
+
+  const handleTap = async (e: React.PointerEvent<HTMLCanvasElement>) => {
     unlockAudio();
-    const cell = pointCell(e);
+    const c = pointCell(e);
     const v = view.current;
-    if (!cell || !v || cell.col < firstBettableCol(v.now)) return;
-    if (getBalance() < stake) {
+    if (!c || !v || c.col < firstBettableCol(v.now)) return;
+
+    if (feedStatus !== "live") {
       play("decline");
-      return setFunds(true);
+      return setToast("Waiting for live price stream…");
     }
-    // tapping an open bet again stacks the stake onto it
-    const open = bets.current.find((b) => b.asset === assetId && b.col === cell.col && b.row === cell.row && b.status === "open");
-    if (open) {
-      addBalance(-stake);
-      open.amount = Math.round((open.amount + stake) * 100) / 100;
-      return play("bet");
+    if (!wallet.address || !wallet.isArc || !getAddresses().tapVault) {
+      play("decline");
+      return setFundsTab("Deposit");
     }
-    const price = feeds[assetId].at(-1)!.p;
-    const lo = cell.row * asset.step;
-    addBalance(-stake);
-    bets.current.push({
-      id: Date.now() + Math.random(),
+    if (vault.vaultBalance < stake) {
+      play("decline");
+      return setFundsTab("Deposit");
+    }
+    if (!vault.session.active || stake > vault.session.maxStakeUsdc) {
+      play("decline");
+      return setFundsTab("1-Click");
+    }
+
+    const latest = feeds[assetId][feeds[assetId].length - 1];
+    if (!latest) return;
+    const lo = c.row * asset.step;
+    const estMult = multiplier(latest.p, lo, lo + asset.step, c.col * COL_SEC - v.now, vols[assetId] ?? asset.vol);
+
+    // Optimistic UI feedback for instant 1-click feel
+    const tempId = -Date.now() - Math.random();
+    const pendingBet: Bet = {
+      id: tempId,
       asset: assetId,
-      col: cell.col,
-      row: cell.row,
+      col: c.col,
+      row: c.row,
       amount: stake,
-      mult: multiplier(price, lo, lo + asset.step, cell.col * COL_SEC - v.now, asset.vol),
+      mult: estMult,
       status: "open",
-    });
+    };
+    localPending.current = [...localPending.current, pendingBet];
+    betsRef.current = [...betsRef.current, pendingBet];
+    optimisticBalanceDelta(-stake);
     play("bet");
+
+    try {
+      const signed = await requestQuote({
+        player: wallet.address,
+        assetId,
+        col: c.col,
+        row: c.row,
+        stakeUsdc: stake,
+      });
+      pendingBet.mult = signed.multiplier;
+      const txHash = await placeBetWithSession(wallet.address, signed.quote, signed.signature as `0x${string}`);
+      await registerBet({ txHash, col: c.col, row: c.row });
+      void vault.refresh();
+    } catch (err) {
+      localPending.current = localPending.current.filter((b) => b.id !== tempId);
+      betsRef.current = betsRef.current.filter((b) => b.id !== tempId);
+      optimisticBalanceDelta(stake);
+      play("decline");
+      setToast((err as Error)?.message?.slice(0, 120) || "On-chain bet failed");
+    }
   };
 
   const toggleMenu = (m: Menu) => {
@@ -183,18 +354,27 @@ export default function Trade() {
       <canvas
         ref={canvas}
         className="trade-canvas"
-        onPointerMove={onMove}
+        onPointerMove={onPointerMove}
         onPointerLeave={() => (hover.current = null)}
-        onPointerDown={onTap}
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
       />
 
       {menu && <div className="backdrop" onClick={() => toggleMenu(menu)} />}
+
+      {toast && (
+        <div className="trade-toast" role="alert">
+          {toast}
+        </div>
+      )}
 
       {/* asset picker */}
       <div className="trade-tl">
         <button className="pill" aria-label={`Select asset, current asset ${assetId}`} onClick={() => toggleMenu("asset")}>
           <AssetIcon asset={asset} size={22} />
-          {fmtUsd(prices[assetId])}
+          <span>{assetId}</span>
+          <span>{fmtUsd(prices[assetId])}</span>
           <Chevron size={10} up={menu === "asset"} />
         </button>
         {menu === "asset" && (
@@ -203,26 +383,16 @@ export default function Trade() {
               <button
                 key={a.id}
                 className={`asset-row${a.id === assetId ? " active" : ""}`}
-                disabled={a.soon}
                 onClick={() => (setAssetId(a.id), setMenu(null), play("select"))}
               >
                 <AssetIcon asset={a} size={32} />
                 <span className="asset-meta">
-                  <b>
-                    {a.id} {a.soon && <span className="soon">SOON</span>}
-                  </b>
+                  <b>{a.id}</b>
                   <span>{fmtUsd(prices[a.id])}</span>
                 </span>
-                {a.id === "???" && (
-                  <span className="asset-crowd">
-                    <span className="avatar-stack">
-                      {[TRADERS[1], TRADERS[0], ME].map((u) => (
-                        <Avatar key={u.handle} user={u} size={24} />
-                      ))}
-                    </span>
-                    {TRADERS.length + 1}
-                  </span>
-                )}
+                <span className="label muted" style={{ fontSize: 10 }}>
+                  {a.pair}
+                </span>
               </button>
             ))}
           </div>
@@ -231,45 +401,54 @@ export default function Trade() {
 
       {/* active traders */}
       <div className="trade-bl">
-        <button className="pill" aria-label={`${TRADERS.length + 2} active traders`} onClick={() => toggleMenu("online")}>
-          <span className="avatar-stack">
-            {TRADERS.slice(0, 3).map((u) => (
-              <Avatar key={u.handle} user={u} size={22} />
-            ))}
-          </span>
+        <button className="pill" aria-label={`${activeTraders.length} active traders`} onClick={() => toggleMenu("online")}>
+          {activeTraders.length > 0 && (
+            <span className="avatar-stack">
+              {activeTraders.slice(0, 3).map((u) => (
+                <Avatar key={u.handle} user={u} size={22} />
+              ))}
+            </span>
+          )}
           <span className="dot" />
-          Online <span className="muted">{TRADERS.length + 2}</span>
+          <span className="hide-xs">On-chain</span> <span className="muted">{activeTraders.length}</span>
         </button>
         {menu === "online" && (
           <div className="popover traders" role="dialog">
             <header>
-              <span className="rose-title">Active traders</span>
+              <span className="rose-title">On-chain traders</span>
               <button className={`auto${crowd ? " on" : ""}`} onClick={() => (setCrowd((c) => !c), play("tap"))}>
-                ☀ Auto
+                ☀ Crowd
               </button>
             </header>
-            {[...TRADERS, { ...ME, you: true }].map((u) => (
-              <div key={u.handle} className="trader">
-                <Avatar user={u} size={32} />
-                <span className="trader-id">
-                  <b>
-                    {u.name} {"you" in u && <span className="you">You</span>}
-                  </b>
-                  <span className="muted">@{u.handle}</span>
-                  <span className="trader-vol">
-                    <b>{u.trades}</b> <span className="muted">({u.volume})</span>
-                  </span>
-                </span>
-                <span className="trader-pnl">
-                  <b>{(u.pnl! < 0 ? "-$" : u.pnl! > 0 ? "+$" : "$") + compact(Math.abs(u.pnl!))}</b>
-                  <span className="muted">
-                    {u.pnl! > 0 ? "+" : ""}
-                    {u.pnlPct}%
-                  </span>
-                </span>
-                <span className={`check${"you" in u ? " me" : ""}`} />
-              </div>
-            ))}
+            {activeTraders.length === 0 ? (
+              <p className="muted small" style={{ margin: "10px 0" }}>
+                No on-chain bets yet. Tap a cell to be first!
+              </p>
+            ) : (
+              activeTraders.map((u) => {
+                const isMe = wallet.address && u.address === wallet.address.toLowerCase();
+                return (
+                  <div key={u.handle} className="trader">
+                    <Avatar user={u} size={32} />
+                    <span className="trader-id">
+                      <b>
+                        {u.name} {isMe && <span className="you">You</span>}
+                      </b>
+                      <span className="trader-vol">
+                        <b>{u.trades}</b> <span className="muted">({u.volume})</span>
+                      </span>
+                    </span>
+                    <span className="trader-pnl">
+                      <b>{(u.pnl! < 0 ? "-$" : u.pnl! > 0 ? "+$" : "$") + compact(Math.abs(u.pnl!))}</b>
+                      <span className="muted">
+                        {u.pnl! > 0 ? "+" : ""}
+                        {u.pnlPct}%
+                      </span>
+                    </span>
+                  </div>
+                );
+              })
+            )}
           </div>
         )}
       </div>
@@ -277,9 +456,9 @@ export default function Trade() {
       {/* readout + wallet tile */}
       <div className="trade-tr">
         <dl className="stats" aria-label="Market status">
-          <dt>Price</dt>
+          <dt>Feed</dt>
           <dd>
-            <b>{fmtUsd(prices[assetId])}</b>
+            <b className="live">{feedStatus === "live" ? feedSource : "Reconnecting"}</b>
           </dd>
           <dt>Window</dt>
           <dd>
@@ -289,15 +468,21 @@ export default function Trade() {
           <dd>
             <b>{openCount}</b>
           </dd>
-          <dt>Status</dt>
+          <dt>1-Click</dt>
           <dd>
-            <b className="live">Live</b>
+            <b style={{ color: vault.session.active ? "var(--up)" : "var(--ink-2)" }}>
+              {vault.session.active ? "Ready" : "Off"}
+            </b>
           </dd>
         </dl>
-        <button className="wallet-tile" aria-label="Wallet balance" onClick={() => (setFunds(true), play("slideOn"))}>
-          <span className="label">Wallet</span>
-          <b>{fmtUsd(balance)}</b>
-          <span className="label">Add funds +</span>
+        <button
+          className="wallet-tile"
+          aria-label="Arc Wallet"
+          onClick={() => (setFundsTab(wallet.address && !vault.session.active && vault.vaultBalance >= stake ? "1-Click" : "Deposit"), play("slideOn"))}
+        >
+          <span className="label">{wallet.address ? (vault.session.active ? "1-Click Ready" : "Enable 1-Click") : "Arc Testnet"}</span>
+          <b>{wallet.address ? fmtUsd(vault.vaultBalance) : "Connect"}</b>
+          <span className="label">{wallet.address ? "Deposit / Session +" : "Wallet +"}</span>
         </button>
       </div>
 
@@ -308,7 +493,7 @@ export default function Trade() {
             {STAKES.map((s, i) => (
               <button key={s} className={`stake-row${s === stake ? " active" : ""}`} onClick={() => (setStake(s), setMenu(null), play("tap"))}>
                 ${s}
-                <kbd>Alt+{i + 1}</kbd>
+                <kbd className="hide-xs">Alt+{i + 1}</kbd>
               </button>
             ))}
           </div>
@@ -318,34 +503,10 @@ export default function Trade() {
         </button>
       </div>
 
-      {funds && <AddFunds onClose={() => setFunds(false)} />}
+      {fundsTab && <AddFunds initialTab={fundsTab} onClose={() => setFundsTab(null)} />}
     </div>
   );
 }
 
 const compact = (n: number) =>
   n >= 1000 ? `${+(n / 1000).toFixed(1)}k` : n >= 100 ? n.toFixed(0) : n === 0 ? "0" : n.toFixed(n < 1 ? 2 : 1);
-
-/** Settles open bets against the feed; returns the bets that just won. */
-function resolveBets(list: Bet[], feeds: Record<string, Tick[]>, now: number) {
-  const won: Bet[] = [];
-  for (const b of list) {
-    if (b.status !== "open") continue;
-    const t0 = b.col * COL_SEC;
-    if (now < t0) continue;
-    const a = ASSETS.find((x) => x.id === b.asset)!;
-    const lo = b.row * a.step;
-    if (touched(feeds[b.asset], t0, Math.min(now, t0 + COL_SEC) + 0.001, lo, lo + a.step)) {
-      b.status = "won";
-      b.resolvedAt = performance.now();
-      addBalance(Math.round(b.amount * b.mult * 100) / 100);
-      won.push(b);
-    } else if (now >= t0 + COL_SEC) {
-      b.status = "lost";
-      b.resolvedAt = performance.now();
-    }
-  }
-  // ponytail: drop old bets so the list stays small
-  if (list.length > 200) list.splice(0, list.length - 200);
-  return won;
-}

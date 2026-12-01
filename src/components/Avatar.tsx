@@ -9,11 +9,10 @@ export function Avatar({ user, size = 32 }: { user: Pick<User, "name" | "color">
 }
 
 export function AssetIcon({ asset, size = 24 }: { asset: Asset; size?: number }) {
-  const dark = asset.id === "???";
   return (
     <span
       className="asset-icon"
-      style={{ width: size, height: size, background: asset.color, color: dark ? "#2c1520" : "#fff", fontSize: size * 0.55 }}
+      style={{ width: size, height: size, background: asset.color, color: "#fff", fontSize: size * 0.55 }}
     >
       {asset.glyph}
     </span>
