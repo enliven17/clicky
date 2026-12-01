@@ -118,3 +118,22 @@ export async function fetchTrades(pool: string, baseToken: string): Promise<Trad
   }
   return out.reverse();
 }
+
+/** A token's pools, most active first (1 credit). */
+export async function fetchTokenPools(mint: string): Promise<PoolMeta[]> {
+  const j = await cg<{ data: RawPool[]; included?: RawToken[] }>(
+    `/onchain/networks/${NETWORK}/tokens/${mint}/pools?include=base_token&sort=h24_tx_count_desc`,
+  );
+  const tokens = indexTokens(j.included);
+  return j.data.map((p) => toMeta(p, tokens));
+}
+
+/**
+ * Swaps from all of a market's pools, merged oldest first. `reach[i]` is how far back pool i's 300-swap page
+ * goes (0 when it returned fewer, i.e. its whole recent history).
+ */
+export async function fetchMarketTrades(members: string[], mint: string) {
+  const perPool = await Promise.all(members.map((m) => fetchTrades(m, mint)));
+  const reach = perPool.map((t) => (t.length >= 300 ? t[0].t : 0));
+  return { trades: perPool.flat().sort((a, b) => a.t - b.t), reach };
+}

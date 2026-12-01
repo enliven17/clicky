@@ -2,8 +2,11 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
+  // one row per market: a token, priced by swaps across its most active liquid pools
   pools: defineTable({
-    pool: v.string(),
+    pool: v.string(), // market id = the token mint
+    members: v.array(v.object({ pool: v.string(), liquidityUsd: v.number(), txns24h: v.number() })),
+    minLiquidityUsd: v.number(), // the thinnest member pool bounds what one bet may pay
     name: v.string(),
     symbol: v.string(),
     baseToken: v.string(),

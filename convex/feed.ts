@@ -10,6 +10,7 @@ const STREAM = "coingecko-onchain";
 
 const tradeV = v.object({ pool: v.string(), t: v.number(), p: v.number(), p18: v.string(), tx: v.string() });
 const categoryV = v.union(v.literal("major"), v.literal("meme"), v.literal("stock"), v.literal("long-tail"));
+const memberV = v.object({ pool: v.string(), liquidityUsd: v.number(), txns24h: v.number() });
 
 async function poolDoc(ctx: Pick<QueryCtx, "db">, pool: string) {
   return await ctx.db
@@ -35,6 +36,7 @@ export const listPools = query({
         step: p.step,
         vol: p.vol,
         liquidityUsd: p.liquidityUsd,
+        pools: p.members.length,
         volume24h: p.volume24h,
         change24h: p.change24h,
         lastPrice: p.lastPrice,
@@ -55,7 +57,7 @@ export const featuredPools = internalQuery({
   handler: async (ctx) => (await ctx.db.query("pools").collect()).filter((p) => p.featured),
 });
 
-/** Last ~400 swaps of a pool, oldest first. Reactive: every ingest pushes to subscribed clients. */
+/** Last ~400 swaps of a market (all its pools), oldest first. Reactive: every ingest pushes to subscribed clients. */
 export const recentTicks = query({
   args: { pool: v.string() },
   handler: async (ctx, { pool }) => {
@@ -162,10 +164,12 @@ export const streamTargets = internalQuery({
   handler: async (ctx) => ({ targets: await targets(ctx) }),
 });
 
-/** Pools with a viewer or an open bet right now. */
+/** Markets with a viewer or an open bet right now, with the pools to subscribe for each. */
 async function targets(ctx: Pick<QueryCtx, "db">) {
   const now = Date.now();
-  return (await ctx.db.query("pools").collect()).filter((p) => p.watchedUntil > now).map((p) => p.pool);
+  return (await ctx.db.query("pools").collect())
+    .filter((p) => p.watchedUntil > now)
+    .map((p) => ({ market: p.pool, members: p.members.map((m) => m.pool) }));
 }
 
 /**
@@ -186,7 +190,7 @@ export const ingestStream = internalMutation({
       .query("streams")
       .withIndex("by_name", (q) => q.eq("name", STREAM))
       .unique();
-    if (!lease || lease.runId !== runId) return { stop: true, targets: [] as string[] };
+    if (!lease || lease.runId !== runId) return { stop: true, targets: [] as Awaited<ReturnType<typeof targets>> };
     await ctx.db.patch(lease._id, { leaseUntil: now + LEASE_MS });
 
     const latest = new Map<string, { t: number; p: number }>();
@@ -268,6 +272,8 @@ export const upsertPool = internalMutation({
     featured: v.boolean(),
     step: v.number(),
     vol: v.number(),
+    members: v.array(memberV),
+    minLiquidityUsd: v.number(),
     liquidityUsd: v.number(),
     volume24h: v.number(),
     change24h: v.number(),
@@ -298,6 +304,8 @@ export const patchMarketStats = internalMutation({
     stats: v.array(
       v.object({
         pool: v.string(),
+        members: v.array(memberV),
+        minLiquidityUsd: v.number(),
         liquidityUsd: v.number(),
         volume24h: v.number(),
         change24h: v.number(),
