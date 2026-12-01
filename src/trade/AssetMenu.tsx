@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAction } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "../../convex/_generated/api";
-import { CATEGORY_LABEL, colorFor, fmtPrice, type Asset, type AssetCategory } from "../data";
+import { CATEGORY_LABEL, colorFor, displaySymbol, fmtPrice, type Asset, type AssetCategory } from "../data";
 import { AssetIcon } from "../components/Avatar";
 import { play } from "../audio";
 
@@ -51,12 +51,20 @@ export default function AssetMenu({
   const refreshBoard = useAction(api.feedActions.refreshBoard);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Found[] | null>(null);
+  const [trending, setTrending] = useState<Found[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     void refreshBoard({}).catch(() => {});
-  }, [refreshBoard]);
+    let live = true;
+    search({ query: "trending" })
+      .then((r) => live && setTrending(r))
+      .catch(() => live && setTrending([]));
+    return () => {
+      live = false;
+    };
+  }, [refreshBoard, search]);
 
   useEffect(() => {
     const term = q.trim();
@@ -81,6 +89,11 @@ export default function AssetMenu({
   const groups = useMemo(
     () => ORDER.map((c) => [c, assets.filter((a) => a.category === c)] as const).filter(([, list]) => list.length),
     [assets],
+  );
+
+  const extraTrending = useMemo(
+    () => (trending ?? []).filter((f) => !assets.some((a) => a.id === f.baseToken)),
+    [trending, assets],
   );
 
   const open = async (f: Found) => {
@@ -119,11 +132,12 @@ export default function AssetMenu({
           <span className="label muted">{busy === "search" ? "Searching CoinGecko…" : `${found.length} liquid pools`}</span>
           {found.map((f) => {
             const listed = assets.some((a) => a.id === f.baseToken);
+            const sym = displaySymbol(f.symbol);
             return (
               <button key={f.pool} className="asset-row" disabled={busy === f.pool} onClick={() => void open(f)}>
-                <AssetIcon asset={{ symbol: f.symbol, image: f.image, color: colorFor(f.pool) }} size={32} />
+                <AssetIcon asset={{ symbol: sym, image: f.image, color: colorFor(f.pool) }} size={32} />
                 <span className="asset-meta">
-                  <b>{f.symbol}</b>
+                  <b>{sym}</b>
                   <span>
                     {fmtPrice(f.price)} <Change pct={f.change24h} />
                   </span>
@@ -139,27 +153,61 @@ export default function AssetMenu({
           )}
         </div>
       ) : (
-        groups.map(([cat, list]) => (
-          <div key={cat} className="asset-group">
-            <span className="label muted">{CATEGORY_LABEL[cat]}</span>
-            {list.map((a) => (
-              <button
-                key={a.id}
-                className={`asset-row${a.id === current ? " active" : ""}`}
-                onClick={() => (onSelect(a.id), play("select"))}
-              >
-                <AssetIcon asset={a} size={32} />
-                <span className="asset-meta">
-                  <b>{a.symbol}</b>
-                  <span>
-                    {fmtPrice(a.price)} <Change pct={a.change24h} />
+        <>
+          {groups.map(([cat, list]) => (
+            <div key={cat} className="asset-group">
+              <span className="label muted">{CATEGORY_LABEL[cat]}</span>
+              {list.map((a) => (
+                <button
+                  key={a.id}
+                  className={`asset-row${a.id === current ? " active" : ""}`}
+                  onClick={() => (onSelect(a.id), play("select"))}
+                >
+                  <AssetIcon asset={a} size={32} />
+                  <span className="asset-meta">
+                    <b>{a.symbol}</b>
+                    <span>
+                      {fmtPrice(a.price)} <Change pct={a.change24h} />
+                    </span>
                   </span>
-                </span>
-                <span className="label muted asset-side">vol {compactUsd(a.volume24h)}</span>
-              </button>
-            ))}
-          </div>
-        ))
+                  <span className="label muted asset-side">vol {compactUsd(a.volume24h)}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+          {(trending === null || extraTrending.length > 0) && (
+            <div className="asset-group">
+              <span className="label muted">Trending on Solana</span>
+              {trending === null
+                ? [0, 1, 2].map((i) => (
+                    <div key={i} className="asset-row" aria-hidden>
+                      <span className="skel" style={{ width: 32, height: 32, borderRadius: 4, flexShrink: 0 }} />
+                      <span className="asset-meta" style={{ gap: 6 }}>
+                        <span className="skel" style={{ width: 64, height: 12 }} />
+                        <span className="skel" style={{ width: 96, height: 10 }} />
+                      </span>
+                    </div>
+                  ))
+                : extraTrending.map((f) => {
+                    const sym = displaySymbol(f.symbol);
+                    return (
+                      <button key={f.pool} className="asset-row" disabled={busy === f.pool} onClick={() => void open(f)}>
+                        <AssetIcon asset={{ symbol: sym, image: f.image, color: colorFor(f.pool) }} size={32} />
+                        <span className="asset-meta">
+                          <b>{sym}</b>
+                          <span>
+                            {fmtPrice(f.price)} <Change pct={f.change24h} />
+                          </span>
+                        </span>
+                        <span className="label muted asset-side">
+                          {busy === f.pool ? "Opening…" : `vol ${compactUsd(f.volume24h)}`}
+                        </span>
+                      </button>
+                    );
+                  })}
+            </div>
+          )}
+        </>
       )}
       <p className="asset-credit muted">Prices: live swaps across each token's top Solana pools, via CoinGecko API</p>
     </div>

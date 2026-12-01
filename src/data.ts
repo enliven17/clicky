@@ -23,6 +23,18 @@ export const CATEGORY_LABEL: Record<AssetCategory, string> = {
   "long-tail": "Long tail",
 };
 
+const CANONICAL_SYMBOL: Record<string, string> = {
+  cbbtc: "BTC",
+  wbtc: "BTC",
+  weth: "ETH",
+  wsol: "SOL",
+};
+
+/** Clean display symbol for wrapped majors on Solana (cbBTC -> BTC, WETH -> ETH). */
+export function displaySymbol(symbol: string) {
+  return CANONICAL_SYMBOL[symbol.toLowerCase()] ?? symbol;
+}
+
 export function colorFor(key: string) {
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
-import { colorFor, type Asset } from "./data";
+import { colorFor, displaySymbol, type Asset } from "./data";
 import type { Tick } from "./grid";
 
 const KEEP_SEC = 180;
@@ -16,7 +16,7 @@ export function useAssets(): Asset[] | undefined {
     () =>
       pools?.map((p) => ({
         id: p.pool,
-        symbol: p.symbol,
+        symbol: displaySymbol(p.symbol),
         name: p.name,
         image: p.image,
         category: p.category,
