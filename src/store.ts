@@ -1,37 +1,24 @@
 import { useEffect, useSyncExternalStore } from "react";
-import type { Address } from "viem";
-import { ERC20_ABI, TAP_VAULT_ABI } from "./chain/abi";
-import { getAddresses } from "./chain/config";
-import { readSessionInfo, type SessionInfo } from "./chain/session";
-import { publicClient, useWallet } from "./chain/wallet";
+import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { USDC_MINT, connection } from "./chain/config";
+import { configPda, decodeConfig, decodePlayer, playerPda } from "./chain/program";
+import { NO_SESSION, USDC, sessionInfo, type SessionInfo } from "./chain/session";
+import { useWallet } from "./chain/wallet";
 
 export type VaultSnapshot = {
-  vaultBalance: number;
+  vaultBalance: number; // USDC held in the clicky program for this player
   walletUsdc: number;
+  walletSol: number;
   bankroll: number;
   session: SessionInfo;
   loading: boolean;
 };
 
-const EMPTY_SESSION: SessionInfo = {
-  localAddress: null,
-  onChainKey: null,
-  expiry: 0,
-  maxStakeUsdc: 0,
-  gasUsdc: 0,
-  active: false,
-};
-
-let snap: VaultSnapshot = {
-  vaultBalance: 0,
-  walletUsdc: 0,
-  bankroll: 0,
-  session: EMPTY_SESSION,
-  loading: false,
-};
+let snap: VaultSnapshot = { vaultBalance: 0, walletUsdc: 0, walletSol: 0, bankroll: 0, session: NO_SESSION, loading: false };
 
 const subs = new Set<() => void>();
-let lastFetchedAddr: Address | null = null;
+let lastFetchedAddr: string | null = null;
 
 function emit(next: Partial<VaultSnapshot>) {
   snap = { ...snap, ...next };
@@ -44,42 +31,31 @@ export function optimisticBalanceDelta(delta: number) {
   emit({ vaultBalance: Math.max(0, Math.round((snap.vaultBalance + delta) * 100) / 100) });
 }
 
-export async function refreshVaultState(address: Address | null) {
-  const { tapVault, usdc } = getAddresses();
-  if (!address || !tapVault) {
-    emit({ vaultBalance: 0, walletUsdc: 0, bankroll: 0, session: EMPTY_SESSION, loading: false });
+export async function refreshVaultState(address: string | null) {
+  if (!address) {
+    emit({ vaultBalance: 0, walletUsdc: 0, walletSol: 0, bankroll: 0, session: NO_SESSION, loading: false });
     return;
   }
   emit({ loading: true });
   try {
-    const [vBal, wBal, bankroll, session] = await Promise.all([
-      publicClient.readContract({
-        address: tapVault,
-        abi: TAP_VAULT_ABI,
-        functionName: "balanceOf",
-        args: [address],
-      }),
-      publicClient.readContract({
-        address: usdc,
-        abi: ERC20_ABI,
-        functionName: "balanceOf",
-        args: [address],
-      }),
-      publicClient.readContract({
-        address: tapVault,
-        abi: TAP_VAULT_ABI,
-        functionName: "bankroll",
-      }),
-      readSessionInfo(address),
+    const owner = new PublicKey(address);
+    const [playerInfo, configInfo, ata, lamports] = await Promise.all([
+      connection.getAccountInfo(playerPda(owner)),
+      connection.getAccountInfo(configPda()),
+      connection.getTokenAccountBalance(getAssociatedTokenAddressSync(USDC_MINT, owner)).catch(() => null),
+      connection.getBalance(owner),
     ]);
+    const player = playerInfo ? decodePlayer(playerInfo.data) : null;
     emit({
-      vaultBalance: Number(vBal) / 1e6,
-      walletUsdc: Number(wBal) / 1e6,
-      bankroll: Number(bankroll) / 1e6,
-      session,
+      vaultBalance: player ? Number(player.balance) / USDC : 0,
+      walletUsdc: ata?.value.uiAmount ?? 0,
+      walletSol: lamports / LAMPORTS_PER_SOL,
+      bankroll: configInfo ? Number(decodeConfig(configInfo.data).bankroll) / USDC : 0,
+      session: sessionInfo(address, player),
       loading: false,
     });
-  } catch {
+  } catch (err) {
+    console.error("vault refresh failed:", err);
     emit({ loading: false });
   }
 }
