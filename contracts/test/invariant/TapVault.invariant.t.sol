@@ -82,6 +82,7 @@ contract TapVaultHandler is Test {
         uint256 id = openIds[idx];
         (, uint64 windowEnd,,,,) = vault.bets(id);
         if (block.timestamp < windowEnd) vm.warp(windowEnd);
+        if (block.timestamp >= vault.reclaimableAt(id)) return;
         vm.prank(resolver);
         vault.settleBet(id, won);
         _removeOpen(idx);

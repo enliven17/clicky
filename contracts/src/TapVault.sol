@@ -3,8 +3,9 @@ pragma solidity 0.8.30;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {AccessControlDefaultAdminRules} from
-    "@openzeppelin/contracts/access/extensions/AccessControlDefaultAdminRules.sol";
+import {
+    AccessControlDefaultAdminRules
+} from "@openzeppelin/contracts/access/extensions/AccessControlDefaultAdminRules.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
@@ -102,7 +103,9 @@ contract TapVault is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard, 
     event Withdrawn(address indexed player, address indexed to, uint256 amount);
     event BankrollFunded(address indexed from, uint256 amount);
     event BankrollWithdrawn(address indexed to, uint256 amount);
-    event BetPlaced(uint256 indexed betId, address indexed player, bytes32 indexed assetId, Quote quote, uint256 payout);
+    event BetPlaced(
+        uint256 indexed betId, address indexed player, bytes32 indexed assetId, Quote quote, uint256 payout
+    );
     event BetSettled(uint256 indexed betId, address indexed player, bool won, uint256 paidOut);
     event BetRefunded(uint256 indexed betId, address indexed player, uint256 stake);
     event LimitsUpdated(
@@ -127,6 +130,7 @@ contract TapVault is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard, 
     error PayoutTooLarge(uint256 payout, uint256 maxPayout);
     error BetNotOpen(uint256 betId);
     error WindowNotEnded(uint256 betId, uint64 windowEnd);
+    error SettlementExpired(uint256 betId, uint256 deadline);
     error SettleTimeoutNotReached(uint256 betId, uint256 reclaimableAt);
     error NotBetPlayer(uint256 betId);
     error LengthMismatch();
@@ -259,7 +263,8 @@ contract TapVault is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard, 
         emit BetPlaced(betId, q.player, q.assetId, q, payout);
     }
 
-    /// @notice Resolver settles a bet after its window ends. Winnings go to the internal balance.
+    /// @notice Resolver settles after the window ends and before the reclaim deadline.
+    ///         Winnings go to the internal balance.
     function settleBet(uint256 betId, bool won) external onlyRole(RESOLVER_ROLE) {
         _settle(betId, won);
     }
@@ -334,6 +339,8 @@ contract TapVault is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard, 
         Bet storage b = bets[betId];
         if (b.status != Status.Open) revert BetNotOpen(betId);
         if (block.timestamp < b.windowEnd) revert WindowNotEnded(betId, b.windowEnd);
+        uint256 deadline = uint256(b.windowEnd) + b.settleTimeout;
+        if (block.timestamp >= deadline) revert SettlementExpired(betId, deadline);
 
         address player = b.player;
         uint256 payout = b.payout;

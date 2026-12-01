@@ -3,8 +3,9 @@ pragma solidity 0.8.30;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {AccessControlDefaultAdminRules} from
-    "@openzeppelin/contracts/access/extensions/AccessControlDefaultAdminRules.sol";
+import {
+    AccessControlDefaultAdminRules
+} from "@openzeppelin/contracts/access/extensions/AccessControlDefaultAdminRules.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
@@ -67,6 +68,8 @@ contract BattlePool is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard
     error BattleNotOpen(uint256 battleId);
     error BattleStarted(uint256 battleId);
     error BattleNotEnded(uint256 battleId);
+    error SettlementExpired(uint256 battleId, uint256 deadline);
+    error NotEnoughPlayers(uint256 battleId);
     error BattleFull(uint256 battleId);
     error AlreadyJoined(uint256 battleId, address player);
     error NotParticipant(uint256 battleId, address player);
@@ -89,7 +92,7 @@ contract BattlePool is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard
     {
         if (
             entryFee == 0 || startTime <= block.timestamp || endTime <= startTime || maxPlayers < 2
-                || maxPlayers > MAX_PLAYERS || rakeBps > MAX_RAKE_BPS
+                || maxPlayers > MAX_PLAYERS || rakeBps > MAX_RAKE_BPS || entryFee > type(uint128).max / maxPlayers
         ) revert InvalidBattleParams();
         battleId = nextBattleId++;
         battles[battleId] = Battle({
@@ -122,11 +125,15 @@ contract BattlePool is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard
         usdc.safeTransferFrom(msg.sender, address(this), fee);
     }
 
-    /// @notice Resolver posts the winner after the battle ends. Prize is credited, not pushed.
+    /// @notice Resolver posts the winner after the battle ends and before the refund deadline.
+    ///         At least two entrants are required. Prize is credited, not pushed.
     function settle(uint256 battleId, address winner) external onlyRole(RESOLVER_ROLE) {
         Battle storage b = battles[battleId];
         if (b.status != Status.Open) revert BattleNotOpen(battleId);
         if (block.timestamp < b.endTime) revert BattleNotEnded(battleId);
+        uint256 deadline = uint256(b.endTime) + SETTLE_TIMEOUT;
+        if (block.timestamp >= deadline) revert SettlementExpired(battleId, deadline);
+        if (b.playerCount < 2) revert NotEnoughPlayers(battleId);
         if (!joined[battleId][winner]) revert NotParticipant(battleId, winner);
 
         uint256 pot = b.pot;
@@ -147,11 +154,15 @@ contract BattlePool is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard
         emit BattleCancelled(battleId);
     }
 
-    /// @notice Entrant pulls their fee back if the battle was cancelled or the resolver
-    ///         missed SETTLE_TIMEOUT after the end. The first timeout refund marks it cancelled.
+    /// @notice Entrant pulls their fee back if cancelled, fewer than two players joined
+    ///         by start, or the resolver missed SETTLE_TIMEOUT. The first refund cancels it.
     function refund(uint256 battleId) external nonReentrant {
         Battle storage b = battles[battleId];
-        if (b.status == Status.Open && block.timestamp >= uint256(b.endTime) + SETTLE_TIMEOUT) {
+        if (
+            b.status == Status.Open
+                && ((block.timestamp >= b.startTime && b.playerCount < 2)
+                    || block.timestamp >= uint256(b.endTime) + SETTLE_TIMEOUT)
+        ) {
             b.status = Status.Cancelled;
             emit BattleCancelled(battleId);
         }

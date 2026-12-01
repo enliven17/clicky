@@ -164,6 +164,86 @@ contract BattlePoolTest is Test {
         pool.refund(id);
     }
 
+    function test_settle_justBeforeTimeout() public {
+        uint256 id = _create(2);
+        _join(id, alice);
+        _join(id, bob);
+        vm.warp(uint256(end) + pool.SETTLE_TIMEOUT() - 1);
+        vm.prank(resolver);
+        pool.settle(id, alice);
+        assertEq(pool.claimable(alice), 9.5e6);
+    }
+
+    function testFuzz_settle_cannotPreemptTimeoutRefund(uint256 delay) public {
+        uint256 id = _create(2);
+        _join(id, alice);
+        _join(id, bob);
+        uint256 deadline = uint256(end) + pool.SETTLE_TIMEOUT();
+        vm.warp(deadline + bound(delay, 0, 7 days));
+        vm.prank(resolver);
+        vm.expectRevert(abi.encodeWithSignature("SettlementExpired(uint256,uint256)", id, deadline));
+        pool.settle(id, alice);
+
+        vm.prank(alice);
+        pool.refund(id);
+        vm.prank(bob);
+        pool.refund(id);
+        assertEq(usdc.balanceOf(alice), 100e6);
+        assertEq(usdc.balanceOf(bob), 100e6);
+        assertEq(pool.accruedRake(), 0);
+        assertEq(usdc.balanceOf(address(pool)), 0);
+    }
+
+    function test_underfilledBattle_refundsAtStartWithoutOperator() public {
+        uint256 id = _create(2);
+        _join(id, alice);
+        vm.warp(start - 1);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(BattlePool.NotRefundable.selector, id));
+        pool.refund(id);
+
+        vm.warp(start);
+        vm.prank(alice);
+        pool.refund(id);
+        assertEq(usdc.balanceOf(alice), 100e6);
+        assertEq(usdc.balanceOf(address(pool)), 0);
+    }
+
+    function test_underfilledBattle_cannotChargeRake() public {
+        uint256 id = _create(2);
+        _join(id, alice);
+        vm.warp(end);
+        vm.prank(resolver);
+        vm.expectRevert(abi.encodeWithSignature("NotEnoughPlayers(uint256)", id));
+        pool.settle(id, alice);
+        assertEq(pool.claimable(alice), 0);
+        assertEq(pool.accruedRake(), 0);
+    }
+
+    function test_createBattle_rejectsPotOverflow() public {
+        vm.prank(admin);
+        vm.expectRevert(BattlePool.InvalidBattleParams.selector);
+        pool.createBattle(type(uint128).max / 2 + 1, start, end, 2, 500);
+    }
+
+    function test_createBattle_largestSafeFeeAllowsFullBattle() public {
+        uint128 fee = type(uint128).max / 2;
+        vm.prank(admin);
+        uint256 id = pool.createBattle(fee, start, end, 2, 500);
+        usdc.mint(alice, fee);
+        usdc.mint(bob, fee);
+        _join(id, alice);
+        _join(id, bob);
+        vm.warp(end);
+        vm.prank(resolver);
+        pool.settle(id, alice);
+        vm.prank(alice);
+        pool.claim(alice);
+        vm.prank(admin);
+        pool.withdrawRake(admin);
+        assertEq(usdc.balanceOf(address(pool)), 0);
+    }
+
     function test_createBattle_validation() public {
         vm.startPrank(admin);
         vm.expectRevert(BattlePool.InvalidBattleParams.selector);

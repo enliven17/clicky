@@ -408,6 +408,51 @@ contract TapVaultTest is Test {
 
     // ------------------------------------------------------------ timeout reclaim
 
+    function test_settle_justBeforeTimeout() public {
+        uint256 id = _place(_quote(10e6, 25_000, 1));
+        vm.warp(vault.reclaimableAt(id) - 1);
+        vm.prank(resolver);
+        vault.settleBet(id, true);
+        assertEq(vault.balanceOf(player), PLAYER_FUNDS + 15e6);
+        _assertSolvent();
+    }
+
+    function testFuzz_settle_cannotPreemptExpiredReclaim(uint256 delay, bool won) public {
+        uint256 id = _place(_quote(10e6, 25_000, 1));
+        uint256 deadline = vault.reclaimableAt(id);
+        vm.warp(deadline + bound(delay, 0, 7 days));
+        vm.prank(resolver);
+        vm.expectRevert(abi.encodeWithSignature("SettlementExpired(uint256,uint256)", id, deadline));
+        vault.settleBet(id, won);
+
+        vm.prank(player);
+        vault.reclaimStake(id);
+        assertEq(vault.balanceOf(player), PLAYER_FUNDS);
+        assertEq(vault.bankroll(), HOUSE_FUNDS);
+        _assertSolvent();
+    }
+
+    function test_settleBets_expiredBetRevertsWholeBatch() public {
+        uint256 expired = _place(_quote(10e6, 25_000, 1));
+        TapVault.Quote memory later = _quote(20e6, 15_000, 2);
+        later.windowStart += 60;
+        uint256 valid = _place(later);
+        uint256 deadline = vault.reclaimableAt(expired);
+        vm.warp(deadline);
+
+        uint256[] memory ids = new uint256[](2);
+        bool[] memory won = new bool[](2);
+        (ids[0], ids[1]) = (valid, expired);
+        (won[0], won[1]) = (true, false);
+        vm.prank(resolver);
+        vm.expectRevert(abi.encodeWithSignature("SettlementExpired(uint256,uint256)", expired, deadline));
+        vault.settleBets(ids, won);
+
+        (,, TapVault.Status status,,,) = vault.bets(valid);
+        assertEq(uint8(status), uint8(TapVault.Status.Open));
+        _assertSolvent();
+    }
+
     function test_reclaim_afterTimeout() public {
         TapVault.Quote memory q = _quote(10e6, 25_000, 1);
         uint256 id = _place(q);
