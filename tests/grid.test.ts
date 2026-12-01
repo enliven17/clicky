@@ -67,3 +67,12 @@ test("firstBettableCol leaves a full window beyond the ~5s stream lag", () => {
   assert.equal(firstBettableCol(100), 23);
   assert.equal(firstBettableCol(104.9), 23);
 });
+
+test("stepDigits gives enough decimals for every row size", async () => {
+  const { stepDigits } = await import("../src/data");
+  assert.equal(stepDigits(200), 0);
+  assert.equal(stepDigits(0.25), 2);
+  assert.equal(stepDigits(0.001), 3);
+  assert.equal(stepDigits(5e-9), 9);
+  assert.equal(stepDigits(2.5e-9), 10);
+});

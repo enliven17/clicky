@@ -33,7 +33,8 @@ export function colorFor(key: string) {
 export function stepDigits(step: number) {
   for (let d = 0; d <= 14; d++) {
     const x = step * 10 ** d;
-    if (Math.abs(x - Math.round(x)) < 1e-6 * Math.max(1, x)) return d;
+    // relative tolerance: an absolute one would call 5e-9 "whole" at d = 0
+    if (x >= 1 - 1e-9 && Math.abs(x - Math.round(x)) < 1e-6 * x) return d;
   }
   return 14;
 }
