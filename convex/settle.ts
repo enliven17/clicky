@@ -5,7 +5,7 @@ import { PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.
 import { internal } from "./_generated/api";
 import { action, internalAction, type ActionCtx } from "./_generated/server";
 import { BetStatus, IX_DISCRIMINATORS, PROGRAM_ID, decodeBet, settleBetIx, type BetAccount } from "../src/chain/program";
-import { fetchTrades } from "./lib/coingecko";
+import { fetchMarketTrades } from "./lib/coingecko";
 import { to18 } from "./lib/decimal";
 import { COL_SEC, touched18 } from "./lib/grid";
 import { connection, fromRaw, keypairFromEnv, pubkey } from "./lib/solana";
@@ -84,8 +84,9 @@ async function decide(ctx: ActionCtx, b: BetAccount): Promise<Outcome> {
 
   // slow path: CoinGecko REST trades, once they have caught up past the window
   if (nowSec < t1 + REST_DELAY_SEC) return { retryAt: (t1 + REST_DELAY_SEC) * 1000 };
-  const trades = await fetchTrades(poolAddr, pool.baseToken);
-  if (trades.length === 0 || trades[0].t >= t0) return { unsettleable: "swap history no longer covers the window" };
+  const { trades, reach } = await fetchMarketTrades(pool.members.map((m) => m.pool), pool.baseToken);
+  // every member pool's page must reach back before the window, or a swap in it could be missing
+  if (trades.length === 0 || reach.some((r) => r >= t0)) return { unsettleable: "swap history no longer covers the window" };
   let carried: bigint | null = null;
   const inside: bigint[] = [];
   for (const tr of trades) {
