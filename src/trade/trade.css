@@ -418,3 +418,74 @@ kbd {
     width: 120px;
   }
 }
+
+/* market picker: search + grouped board */
+.asset-menu {
+  max-height: min(560px, calc(100dvh - 120px));
+  overflow-y: auto;
+}
+
+.asset-search {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 4px 6px;
+  position: sticky;
+  top: -10px;
+  background: var(--panel);
+  z-index: 1;
+}
+
+.asset-search input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.asset-search input:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 1px;
+}
+
+.asset-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.asset-group > .label {
+  padding: 8px 10px 2px;
+  font-size: 10px;
+}
+
+.asset-change {
+  margin-left: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.asset-side {
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.asset-err {
+  margin: 0 10px;
+  color: var(--down);
+}
+
+.asset-credit {
+  margin: 6px 10px 2px;
+  font-size: 10px;
+}
+
+.asset-icon img {
+  display: block;
+}
