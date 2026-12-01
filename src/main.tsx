@@ -1,4 +1,4 @@
-import { Buffer } from "buffer";
+import "./polyfills";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
@@ -13,9 +13,6 @@ import Trade from "./pages/Trade";
 import Battles from "./pages/Battles";
 import Leaderboard from "./pages/Leaderboard";
 import Profile from "./pages/Profile";
-
-// some Solana libraries still reach for the Node global
-globalThis.Buffer ??= Buffer;
 
 const rawConvexUrl = (import.meta.env.VITE_CONVEX_URL as string | undefined) ?? "";
 const convexUrl = rawConvexUrl.replace(/^\uFEFF/, "").trim();
