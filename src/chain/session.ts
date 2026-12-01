@@ -1,6 +1,6 @@
 import bs58 from "bs58";
 import { Keypair, PublicKey, Transaction } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { CLUSTER, USDC_MINT, connection } from "./config";
 import {
   PROGRAM_ID,
@@ -108,11 +108,14 @@ export async function depositUsdc(send: SendTx, owner: PublicKey, usdc: number) 
   );
 }
 
-/** Withdraws to the wallet's own USDC account (created by the faucet or a previous deposit). */
+/** Withdraws to the wallet's own USDC account, creating it first if the wallet never held USDC. */
 export async function withdrawUsdc(send: SendTx, owner: PublicKey, usdc: number) {
   const destination = getAssociatedTokenAddressSync(USDC_MINT, owner);
   return await send(
-    new Transaction().add(withdrawIx({ owner, destination, usdcMint: USDC_MINT, amount: toRaw(usdc) })),
+    new Transaction().add(
+      createAssociatedTokenAccountIdempotentInstruction(owner, destination, owner, USDC_MINT),
+      withdrawIx({ owner, destination, usdcMint: USDC_MINT, amount: toRaw(usdc) }),
+    ),
   );
 }
 
