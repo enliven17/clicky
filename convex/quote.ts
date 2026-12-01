@@ -77,13 +77,27 @@ export const requestQuote = action({
     }
 
     // liquidity backs the payout cap, so never quote off stale depth (a pool can be drained after listing)
-    let liquidityUsd = pool.liquidityUsd;
+    // every member pool feeds the price, so the thinnest one bounds the payout cap
+    let minLiquidityUsd = pool.minLiquidityUsd;
     if (nowMs - pool.updatedAt > STATS_MAX_AGE_MS) {
-      const [fresh] = await fetchPools([pool.pool]);
-      if (!fresh || !listable(fresh)) throw new ConvexError(`${pool.symbol} no longer meets the liquidity floor`);
-      liquidityUsd = fresh.liquidityUsd;
+      const fresh = await fetchPools(pool.members.map((m) => m.pool));
+      if (fresh.length !== pool.members.length || !fresh.every(listable)) {
+        throw new ConvexError(`${pool.symbol} has a pool below the liquidity floor, trading paused`);
+      }
+      minLiquidityUsd = Math.min(...fresh.map((f) => f.liquidityUsd));
+      const deepest = fresh.reduce((a, b) => (b.liquidityUsd > a.liquidityUsd ? b : a));
       await ctx.runMutation(internal.feed.patchMarketStats, {
-        stats: [{ pool: pool.pool, liquidityUsd, volume24h: fresh.volume24h, change24h: fresh.change24h, lastPrice: fresh.price }],
+        stats: [
+          {
+            pool: pool.pool,
+            members: fresh.map((f) => ({ pool: f.pool, liquidityUsd: f.liquidityUsd, txns24h: f.txns24h })),
+            minLiquidityUsd,
+            liquidityUsd: fresh.reduce((sum, f) => sum + f.liquidityUsd, 0),
+            volume24h: fresh.reduce((sum, f) => sum + f.volume24h, 0),
+            change24h: deepest.change24h,
+            lastPrice: deepest.price,
+          },
+        ],
       });
     }
 
@@ -96,7 +110,7 @@ export const requestQuote = action({
     const mult = multiplier(spot, lo, hi, windowStart - nowSec + STREAM_LAG_SEC, vol);
     const multiplierBps = Math.max(11_000, Math.min(990_000, Math.floor(mult * 10_000)));
 
-    const maxPayout = payoutCap(liquidityUsd);
+    const maxPayout = payoutCap(minLiquidityUsd);
     const payout = fromRaw((stake * BigInt(multiplierBps)) / 10_000n);
     if (payout > maxPayout) {
       throw new ConvexError(`Max payout on ${pool.symbol} is ${maxPayout.toFixed(2)}, lower the stake`);
