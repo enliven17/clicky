@@ -4,7 +4,7 @@ import { ConvexError, v } from "convex/values";
 import { PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { internal } from "./_generated/api";
 import { action, internalAction, type ActionCtx } from "./_generated/server";
-import { BetStatus, PROGRAM_ID, decodeBet, parseEventsFromLogs, settleBetIx, type BetAccount } from "../src/chain/program";
+import { BetStatus, IX_DISCRIMINATORS, PROGRAM_ID, decodeBet, settleBetIx, type BetAccount } from "../src/chain/program";
 import { fetchTrades } from "./lib/coingecko";
 import { to18 } from "./lib/decimal";
 import { COL_SEC, touched18 } from "./lib/grid";
@@ -144,17 +144,29 @@ export const settleBet = internalAction({
   },
 });
 
-/** Marks a bet refunded after the player's own reclaim_stake transaction. */
+/**
+ * Marks a bet refunded after the player's own reclaim_stake. Verified at the instruction level (not from
+ * logs, which any program can forge): a successful clicky reclaim_stake on this bet, and the bet is closed.
+ */
 export const markBetRefunded = action({
   args: { bet: v.string(), signature: v.string() },
   handler: async (ctx, { bet, signature }): Promise<{ refunded: boolean }> => {
-    const tx = await connection().getTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
+    const conn = connection();
+    const betKey = pubkey(bet, "bet");
+    const tx = await conn.getTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
     if (!tx || tx.meta?.err) throw new ConvexError("Refund transaction not confirmed");
-    const logs = tx.meta?.logMessages ?? [];
-    if (!logs.some((l) => l.startsWith(`Program ${PROGRAM_ID.toBase58()} invoke`))) throw new ConvexError("Not a clicky transaction");
-    const refunded = parseEventsFromLogs(logs).some((e) => e.name === "BetRefunded" && e.bet.toBase58() === bet);
-    if (!refunded) throw new ConvexError("BetRefunded event not found");
+    const msg = tx.transaction.message;
+    const keys = msg.getAccountKeys({ accountKeysFromLookups: tx.meta?.loadedAddresses });
+    const disc = IX_DISCRIMINATORS.reclaimStake;
+    const reclaimed = msg.compiledInstructions.some((ix) => {
+      if (!keys.get(ix.programIdIndex)?.equals(PROGRAM_ID)) return false;
+      if (ix.data.length < 8 || !disc.every((b, i) => ix.data[i] === b)) return false;
+      // ReclaimStake accounts: [owner, bet, rent_payer, player, config]
+      return keys.get(ix.accountKeyIndexes[1])?.equals(betKey) ?? false;
+    });
+    if (!reclaimed) throw new ConvexError("No reclaim_stake for this bet in that transaction");
+    if (await conn.getAccountInfo(betKey)) throw new ConvexError("Bet is still open on-chain");
     await ctx.runMutation(internal.bets.recordOutcome, { bet, status: "refunded", settleSignature: signature });
-    return { refunded };
+    return { refunded: true };
   },
 });
