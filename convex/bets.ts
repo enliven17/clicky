@@ -4,10 +4,9 @@ import { internalMutation, internalQuery, query } from "./_generated/server";
 export const getPlayerBets = query({
   args: { player: v.string() },
   handler: async (ctx, { player }) => {
-    const addr = player.toLowerCase();
     return await ctx.db
       .query("bets")
-      .withIndex("by_player", (q) => q.eq("player", addr))
+      .withIndex("by_player", (q) => q.eq("player", player))
       .order("desc")
       .take(100);
   },
@@ -20,12 +19,12 @@ export const getRecentBets = query({
   },
 });
 
-export const getBetById = internalQuery({
-  args: { betId: v.number() },
-  handler: async (ctx, { betId }) => {
+export const getBet = internalQuery({
+  args: { bet: v.string() },
+  handler: async (ctx, { bet }) => {
     return await ctx.db
       .query("bets")
-      .withIndex("by_betId", (q) => q.eq("betId", betId))
+      .withIndex("by_bet", (q) => q.eq("bet", bet))
       .unique();
   },
 });
@@ -86,73 +85,66 @@ export const getLeaderboard = query({
   },
 });
 
+/** Most-traded markets in the last 24h, for the board's "hot" badge and the share card. */
+export const getMarketActivity = query({
+  args: {},
+  handler: async (ctx) => {
+    const since = Date.now() - 86_400_000;
+    const recent = await ctx.db
+      .query("bets")
+      .withIndex("by_createdAt", (q) => q.gte("createdAt", since))
+      .take(2000);
+    const byPool = new Map<string, { pool: string; symbol: string; bets: number; volume: number }>();
+    for (const b of recent) {
+      const cur = byPool.get(b.pool) ?? { pool: b.pool, symbol: b.symbol, bets: 0, volume: 0 };
+      cur.bets += 1;
+      cur.volume += b.stake;
+      byPool.set(b.pool, cur);
+    }
+    return [...byPool.values()].sort((a, b) => b.volume - a.volume);
+  },
+});
+
 export const upsertBet = internalMutation({
   args: {
-    betId: v.number(),
-    txHash: v.string(),
+    bet: v.string(),
+    signature: v.string(),
     player: v.string(),
-    assetId: v.string(),
+    pool: v.string(),
+    symbol: v.string(),
     col: v.number(),
     row: v.number(),
     windowStart: v.number(),
     windowEnd: v.number(),
-    priceLo8: v.string(),
-    priceHi8: v.string(),
+    priceLo18: v.string(),
+    priceHi18: v.string(),
     stake: v.number(),
-    stakeRaw: v.string(),
     multiplierBps: v.number(),
     payout: v.number(),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db
       .query("bets")
-      .withIndex("by_betId", (q) => q.eq("betId", args.betId))
+      .withIndex("by_bet", (q) => q.eq("bet", args.bet))
       .unique();
     if (existing) return existing._id;
-    return await ctx.db.insert("bets", {
-      ...args,
-      player: args.player.toLowerCase(),
-      status: "open",
-      createdAt: Date.now(),
-    });
+    return await ctx.db.insert("bets", { ...args, status: "open", createdAt: Date.now() });
   },
 });
 
-export const settleBetRecord = internalMutation({
+export const recordOutcome = internalMutation({
   args: {
-    betId: v.number(),
-    won: v.boolean(),
-    settleTxHash: v.string(),
+    bet: v.string(),
+    status: v.union(v.literal("won"), v.literal("lost"), v.literal("refunded")),
+    settleSignature: v.string(),
+    settledFrom: v.optional(v.union(v.literal("stream"), v.literal("rest"))),
   },
-  handler: async (ctx, { betId, won, settleTxHash }) => {
+  handler: async (ctx, { bet, ...outcome }) => {
     const existing = await ctx.db
       .query("bets")
-      .withIndex("by_betId", (q) => q.eq("betId", betId))
+      .withIndex("by_bet", (q) => q.eq("bet", bet))
       .unique();
     if (!existing || existing.status !== "open") return;
-    await ctx.db.patch(existing._id, {
-      status: won ? "won" : "lost",
-      settleTxHash,
-      settledAt: Date.now(),
-    });
-  },
-});
-
-export const refundBetRecord = internalMutation({
-  args: {
-    betId: v.number(),
-    settleTxHash: v.string(),
-  },
-  handler: async (ctx, { betId, settleTxHash }) => {
-    const existing = await ctx.db
-      .query("bets")
-      .withIndex("by_betId", (q) => q.eq("betId", betId))
-      .unique();
-    if (!existing || existing.status !== "open") return;
-    await ctx.db.patch(existing._id, {
-      status: "refunded",
-      settleTxHash,
-      settledAt: Date.now(),
-    });
+    await ctx.db.patch(existing._id, { ...outcome, settledAt: Date.now() });
   },
 });

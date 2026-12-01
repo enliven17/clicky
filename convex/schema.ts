@@ -44,29 +44,35 @@ export default defineSchema({
     .index("by_t", ["t"]),
 
   bets: defineTable({
-    betId: v.number(),
-    txHash: v.string(),
+    bet: v.string(), // bet PDA
+    signature: v.string(),
     player: v.string(),
-    assetId: v.string(),
+    pool: v.string(),
+    symbol: v.string(),
     col: v.number(),
     row: v.number(),
     windowStart: v.number(),
     windowEnd: v.number(),
-    priceLo8: v.string(),
-    priceHi8: v.string(),
+    priceLo18: v.string(),
+    priceHi18: v.string(),
     stake: v.number(),
-    stakeRaw: v.string(),
     multiplierBps: v.number(),
     payout: v.number(),
     status: v.union(v.literal("open"), v.literal("won"), v.literal("lost"), v.literal("refunded")),
-    settleTxHash: v.optional(v.string()),
+    settleSignature: v.optional(v.string()),
+    settledFrom: v.optional(v.union(v.literal("stream"), v.literal("rest"))),
     createdAt: v.number(),
     settledAt: v.optional(v.number()),
   })
-    .index("by_betId", ["betId"])
+    .index("by_bet", ["bet"])
     .index("by_player", ["player", "createdAt"])
     .index("by_status", ["status"])
     .index("by_createdAt", ["createdAt"]),
+
+  faucetClaims: defineTable({
+    owner: v.string(),
+    claimedAt: v.number(),
+  }).index("by_owner", ["owner"]),
 
   battles: defineTable({
     battleId: v.number(),
