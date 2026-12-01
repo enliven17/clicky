@@ -230,23 +230,32 @@ export default function Landing() {
         </div>
         <div className="stack">
           {STEPS.map((s, k) => (
-            <article key={s.key} className="stack-card" style={{ top: 40 + k * 64 }}>
-              <h3>
-                <span className="mono step-no">0{k + 1}</span> {s.title}
-              </h3>
-              <div className="stack-body">
-                <div>
-                  <p className="stack-lead">{s.lead}</p>
-                  <dl>
-                    {s.points.map(([t, d]) => (
-                      <div key={t}>
-                        <dt className="mono">{t}</dt>
-                        <dd className="muted">{d}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-                <Mosaic cols={16} rows={10} />
+            <article key={s.key} className={`stack-card tone-${k}`} style={{ top: 72 + k * 28, zIndex: k + 1 }}>
+              <div className="stack-copy">
+                <span className="stack-no dotfont">0{k + 1}</span>
+                <h3>{s.title}</h3>
+                <p className="stack-lead">{s.lead}</p>
+                <dl>
+                  {s.points.map(([t, d]) => (
+                    <div key={t}>
+                      <dt className="mono">{t}</dt>
+                      <dd>{d}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              <div className="stack-art">
+                <Mosaic
+                  cols={16}
+                  rows={12}
+                  palette={
+                    k === 1
+                      ? ["#efe6d2", "#e4d8bf", "#d4c19a", "#b8955a", "#1a1206"]
+                      : k === 2
+                        ? ["#ffb547", "#ffc56c", "#f0a33a", "#c97f1f", "#1a1206"]
+                        : ["#1a1206", "#3a2610", "#6b4518", "#a86a1e", "#ffb547"]
+                  }
+                />
               </div>
             </article>
           ))}
