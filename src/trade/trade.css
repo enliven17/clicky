@@ -358,13 +358,25 @@ kbd {
     top: 0;
     left: 0;
     right: 0;
-    bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
     border-radius: 0;
   }
 
   .trade-tl {
     top: 10px;
     left: 10px;
+    max-width: calc(100% - 132px);
+  }
+
+  .trade-tl > .pill {
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .trade-tl > .pill > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .trade-tr {
@@ -379,13 +391,14 @@ kbd {
 
   .wallet-tile {
     width: auto;
-    min-width: 112px;
-    height: 40px;
+    min-width: 96px;
+    height: 38px;
     padding: 0 12px;
     border-radius: 6px;
     flex-direction: row;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
+    gap: 6px;
   }
 
   .wallet-tile .label {
@@ -393,8 +406,9 @@ kbd {
   }
 
   .wallet-tile b {
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 500;
+    letter-spacing: -0.02em;
   }
 
   .trade-bl {
@@ -407,16 +421,81 @@ kbd {
     right: 10px;
   }
 
-  .asset-menu,
-  .traders {
-    width: min(320px, calc(100vw - 20px));
-    max-height: 55dvh;
+  .trade-toast {
+    top: 56px;
+    max-width: calc(100% - 20px);
+    font-size: 11px;
+    text-align: center;
+  }
+
+  .asset-menu {
+    top: 46px;
+    width: min(340px, calc(100vw - 20px));
+    max-height: min(58dvh, 420px);
     overflow-y: auto;
   }
 
-  .stake-menu {
-    width: 120px;
+  .traders {
+    bottom: 46px;
+    width: min(340px, calc(100vw - 20px));
+    max-height: min(55dvh, 380px);
+    overflow-y: auto;
+    padding: 12px 14px;
   }
+
+  .popover.stake-menu {
+    bottom: 46px;
+    width: 124px;
+  }
+
+  .asset-search input {
+    font-size: 16px;
+    height: 36px;
+  }
+}
+
+/* trade canvas skeleton while switching markets or waiting for first swaps */
+.trade-skel {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: var(--panel);
+}
+
+.trade-skel-grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  gap: 1px;
+  background: var(--line);
+  opacity: 0.45;
+}
+
+.trade-skel-grid > span {
+  background: var(--panel);
+}
+
+.trade-skel-grid > span.lit {
+  background: var(--panel-2);
+  animation: skel-shimmer 1.5s ease-in-out infinite;
+}
+
+.trade-skel-pill {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 28px rgba(17, 17, 17, 0.08);
 }
 
 /* market picker: search + grouped board */

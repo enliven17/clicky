@@ -12,8 +12,11 @@ const PERIODS = ["Day", "Week", "Month", "All"] as const;
 export default function Leaderboard() {
   const wallet = useWallet();
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>("Week");
-  const rows = useQuery(api.bets.getLeaderboard, { period }) ?? [];
-  const markets = useQuery(api.bets.getMarketActivity) ?? [];
+  const rowsRaw = useQuery(api.bets.getLeaderboard, { period });
+  const marketsRaw = useQuery(api.bets.getMarketActivity);
+  const rowsLoading = rowsRaw === undefined;
+  const rows = rowsRaw ?? [];
+  const markets = marketsRaw ?? [];
 
   const top = rows.slice(0, 3);
   const totalPnl = rows.reduce((a, u) => a + Math.max(0, u.pnl), 0);
@@ -54,7 +57,53 @@ export default function Leaderboard() {
           </div>
         </section>
 
-        {rows.length === 0 ? (
+        {rowsLoading ? (
+          <>
+            <div className="row podium" aria-busy="true">
+              {[0, 1, 2].map((i) => (
+                <section key={i} className={`panel${i === 0 ? " red" : ""}`}>
+                  <div className="list-bar">
+                    <span className={`skel${i === 0 ? " on-red" : ""}`} style={{ width: 112, height: 14 }} />
+                    <span className={`skel${i === 0 ? " on-red" : ""}`} style={{ width: 32, height: 32, borderRadius: 4 }} />
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <span className={`skel${i === 0 ? " on-red" : ""}`} style={{ width: "65%", height: 48 }} />
+                    <span className={`skel${i === 0 ? " on-red" : ""}`} style={{ width: 136, height: 13 }} />
+                  </div>
+                </section>
+              ))}
+            </div>
+            <section className="panel" aria-busy="true">
+              <div className="tbl-wrap">
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      <th>Rank</th>
+                      <th>Trader</th>
+                      <th className="num">Trades</th>
+                      <th className="num">PnL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <tr key={i}>
+                        <td className="rank"><span className="skel" style={{ width: 22, height: 14 }} /></td>
+                        <td>
+                          <span className="who">
+                            <span className="skel" style={{ width: 28, height: 28, borderRadius: 4 }} />
+                            <span className="skel" style={{ width: 120, height: 14 }} />
+                          </span>
+                        </td>
+                        <td className="num"><span className="skel skel-inline" style={{ width: 32, height: 14 }} /></td>
+                        <td className="num"><span className="skel skel-inline" style={{ width: 64, height: 14 }} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        ) : rows.length === 0 ? (
           <section className="panel">
             <p className="empty-note">No settled on-chain bets for this {period.toLowerCase()} yet.</p>
           </section>

@@ -387,6 +387,20 @@ export default function Trade() {
         onPointerCancel={onPointerUp}
       />
 
+      {(!asset || feed.history.length === 0) && (
+        <div className="trade-skel" role="status" aria-live="polite">
+          <div className="trade-skel-grid" aria-hidden>
+            {Array.from({ length: 48 }, (_, i) => (
+              <span key={i} className={i % 7 === 2 ? "lit" : undefined} />
+            ))}
+          </div>
+          <div className="trade-skel-pill">
+            <span className="app-skel-dot" aria-hidden />
+            <span className="label muted">Loading {asset?.symbol ?? "market"} swaps…</span>
+          </div>
+        </div>
+      )}
+
       {menu && <div className="backdrop" onClick={() => toggleMenu(menu)} />}
 
       {toast && (

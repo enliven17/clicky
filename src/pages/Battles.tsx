@@ -25,7 +25,9 @@ function formatCountdown(targetSec: number, nowSec: number) {
 export default function Battles() {
   const wallet = useWallet();
   const vault = useVaultState();
-  const battles = useQuery(api.battles.listBattles) ?? [];
+  const battlesRaw = useQuery(api.battles.listBattles);
+  const battlesLoading = battlesRaw === undefined;
+  const battles = battlesRaw ?? [];
   const registerBattleJoined = useAction(api.battleActions.registerBattleJoined);
   const registerBattleRefunded = useAction(api.battleActions.registerBattleRefunded);
 
@@ -146,51 +148,68 @@ export default function Battles() {
           </section>
         )}
 
-        {featured && (
-          <section className="panel red event">
+        {battlesLoading ? (
+          <section className="panel red event" aria-busy="true">
             <div className="event-left">
-              <span className="label">Main event · {featured.title}</span>
-              <div>
-                <div className="big-num">
-                  {featured.uiStatus === "upcoming"
-                    ? formatCountdown(featured.startTime, nowSec)
-                    : featured.uiStatus === "live"
-                      ? formatCountdown(featured.endTime, nowSec)
-                      : "ENDED"}
-                </div>
-                <div className="event-meta" style={{ marginTop: 14 }}>
-                  <span>Entry {fmtUsd(featured.entryFee)}</span>
-                  <span>
-                    {featured.playerCount}/{featured.maxPlayers} players
-                  </span>
-                  <span>Pot {fmtUsd(featured.pot)}</span>
-                </div>
+              <span className="skel on-red" style={{ width: 168, height: 14 }} />
+              <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                <span className="skel on-red" style={{ width: "min(280px, 75%)", height: 64 }} />
+                <span className="skel on-red" style={{ width: "min(240px, 65%)", height: 14 }} />
               </div>
-              <div className="event-actions">
-                {featured.uiStatus === "upcoming" && featuredJoined && <span className="label">You're in</span>}
-                {featured.uiStatus === "upcoming" && !featuredJoined && (
-                  <button
-                    className="btn-light"
-                    disabled={busyId === `join-${featured.battleId}`}
-                    onClick={() => void handleJoin(featured.battleId, featured.entryFee)}
-                  >
-                    {busyId === `join-${featured.battleId}` ? "Joining…" : `Join (${fmtUsd(featured.entryFee)})`}
-                  </button>
-                )}
-              </div>
+              <span className="skel on-red" style={{ width: 132, height: 38 }} />
             </div>
             <div className="event-right" aria-hidden>
-              <div className="event-rings">
-                {[90, 190, 300, 420, 560].map((d) => (
-                  <i key={d} style={{ width: d, height: d }} />
-                ))}
-              </div>
-              <span className="label">3 min rounds</span>
-              <span className="label" style={{ alignSelf: "flex-end" }}>
-                Highest PnL wins · prize paid to your clicky balance
-              </span>
+              <span className="skel on-red" style={{ width: 108, height: 14 }} />
+              <span className="skel on-red" style={{ width: 220, height: 14, alignSelf: "flex-end" }} />
             </div>
           </section>
+        ) : (
+          featured && (
+            <section className="panel red event">
+              <div className="event-left">
+                <span className="label">Main event · {featured.title}</span>
+                <div>
+                  <div className="big-num">
+                    {featured.uiStatus === "upcoming"
+                      ? formatCountdown(featured.startTime, nowSec)
+                      : featured.uiStatus === "live"
+                        ? formatCountdown(featured.endTime, nowSec)
+                        : "ENDED"}
+                  </div>
+                  <div className="event-meta" style={{ marginTop: 14 }}>
+                    <span>Entry {fmtUsd(featured.entryFee)}</span>
+                    <span>
+                      {featured.playerCount}/{featured.maxPlayers} players
+                    </span>
+                    <span>Pot {fmtUsd(featured.pot)}</span>
+                  </div>
+                </div>
+                <div className="event-actions">
+                  {featured.uiStatus === "upcoming" && featuredJoined && <span className="label">You're in</span>}
+                  {featured.uiStatus === "upcoming" && !featuredJoined && (
+                    <button
+                      className="btn-light"
+                      disabled={busyId === `join-${featured.battleId}`}
+                      onClick={() => void handleJoin(featured.battleId, featured.entryFee)}
+                    >
+                      {busyId === `join-${featured.battleId}` ? "Joining…" : `Join (${fmtUsd(featured.entryFee)})`}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="event-right" aria-hidden>
+                <div className="event-rings">
+                  {[90, 190, 300, 420, 560].map((d) => (
+                    <i key={d} style={{ width: d, height: d }} />
+                  ))}
+                </div>
+                <span className="label">3 min rounds</span>
+                <span className="label" style={{ alignSelf: "flex-end" }}>
+                  Highest PnL wins · prize paid to your clicky balance
+                </span>
+              </div>
+            </section>
+          )
         )}
 
         <section className="panel">
@@ -206,7 +225,34 @@ export default function Battles() {
               ))}
             </div>
           </div>
-          {list.length === 0 ? (
+          {battlesLoading ? (
+            <div className="tbl-wrap" aria-busy="true">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Battle</th>
+                    <th>Status</th>
+                    <th>Players</th>
+                    <th>Entry</th>
+                    <th>Pot</th>
+                    <th className="num" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {[0, 1, 2, 3].map((i) => (
+                    <tr key={i}>
+                      <td><span className="skel" style={{ width: 132, height: 14 }} /></td>
+                      <td><span className="skel" style={{ width: 64, height: 22 }} /></td>
+                      <td><span className="skel" style={{ width: 38, height: 14 }} /></td>
+                      <td><span className="skel" style={{ width: 46, height: 14 }} /></td>
+                      <td><span className="skel" style={{ width: 52, height: 14 }} /></td>
+                      <td className="num"><span className="skel skel-inline" style={{ width: 64, height: 30 }} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : list.length === 0 ? (
             <p className="empty-note">No battles here yet. New rounds are scheduled automatically every few minutes.</p>
           ) : (
             <div className="tbl-wrap">

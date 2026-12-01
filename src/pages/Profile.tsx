@@ -120,7 +120,7 @@ export default function Profile() {
               </dd>
             </dl>
           </div>
-          <div style={{ display: "flex", alignItems: "flex-end", gap: 20 }}>
+          <div className="profile-hero-id">
             <Avatar user={user} size={72} />
             <h1 className="page-title">{user.name}</h1>
           </div>
@@ -137,7 +137,9 @@ export default function Profile() {
               <span className="label">clicky balance · Solana devnet</span>
               <span className="label">USDC</span>
             </div>
-            <div className="big-num">{fmtUsd(vault.vaultBalance)}</div>
+            <div className="big-num">
+              {vault.loading ? <span className="skel on-red" style={{ width: 180, height: 64 }} /> : fmtUsd(vault.vaultBalance)}
+            </div>
             <div className="wallet-actions">
               <button className="btn-light" onClick={() => (setFundsTab("Deposit"), play("slideOn"))}>
                 {wallet.address ? "Deposit +" : "Connect Wallet"}
@@ -168,11 +170,15 @@ export default function Profile() {
             <div className="ref-stats">
               <div className="panel grey">
                 <span className="label muted">Wallet USDC</span>
-                <div className="big-num">{fmtUsd(vault.walletUsdc)}</div>
+                <div className="big-num">
+                  {vault.loading ? <span className="skel" style={{ width: 88, height: 34, marginTop: 4 }} /> : fmtUsd(vault.walletUsdc)}
+                </div>
               </div>
               <div className="panel grey">
                 <span className="label muted">Wallet SOL</span>
-                <div className="big-num">{vault.walletSol.toFixed(3)}</div>
+                <div className="big-num">
+                  {vault.loading ? <span className="skel" style={{ width: 76, height: 34, marginTop: 4 }} /> : vault.walletSol.toFixed(3)}
+                </div>
               </div>
             </div>
           </section>
@@ -189,7 +195,34 @@ export default function Profile() {
           )}
           {!wallet.address ? (
             <p className="empty-note">Connect your Solana wallet to view your on-chain bet history.</p>
-          ) : !bets || bets.length === 0 ? (
+          ) : bets === undefined ? (
+            <div className="tbl-wrap" aria-busy="true">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Bet</th>
+                    <th>Asset</th>
+                    <th>Stake</th>
+                    <th>Mult</th>
+                    <th>Status</th>
+                    <th className="num">Tx</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[0, 1, 2, 3].map((i) => (
+                    <tr key={i}>
+                      <td><span className="skel" style={{ width: 88, height: 14 }} /></td>
+                      <td><span className="skel" style={{ width: 48, height: 14 }} /></td>
+                      <td><span className="skel" style={{ width: 48, height: 14 }} /></td>
+                      <td><span className="skel" style={{ width: 42, height: 14 }} /></td>
+                      <td><span className="skel" style={{ width: 58, height: 22 }} /></td>
+                      <td className="num"><span className="skel skel-inline" style={{ width: 48, height: 14 }} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : bets.length === 0 ? (
             <p className="empty-note">No on-chain trades yet. Tap a cell on the trade grid to place your first one.</p>
           ) : (
             <div className="tbl-wrap">
