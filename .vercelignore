@@ -1,0 +1,5 @@
+contracts
+docs
+tests
+.env*.local
+.env.keys.local
