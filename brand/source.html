@@ -1,0 +1,94 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- clicky brand boards. Open in a browser and capture each board at 1x to regenerate the PNGs. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#f2f2f0; --panel:#fff; --line:#e7e7e3; --ink:#0c0c0e; --ink2:#5c5c57; --ink3:#9b9b95; --o:#ff5a1f; }
+  body { margin:0; background:#999; font-family:"Inter Tight",sans-serif; }
+  .board { position:relative; overflow:hidden; margin:0 0 40px; }
+  .mono { font-family:"Geist Mono",monospace; text-transform:uppercase; letter-spacing:.03em; }
+  .wm { font-weight:600; letter-spacing:-0.045em; line-height:1; white-space:nowrap; color:var(--ink); }
+  .wm .t { position:relative; display:inline-block; }
+  .wm .t::before { content:""; position:absolute; left:50%; top:.04em; width:.19em; height:.19em; translate:-50% 0; background:var(--o); }
+  .grid { display:grid; gap:10px; }
+  .cell { border-radius:6px; background:var(--panel); }
+  .cell.dim { background:#e9e9e5; }
+  .cell.lit { background:var(--o); }
+
+  /* x avatar 400 */
+  #x-avatar { width:400px; height:400px; background:var(--ink); display:grid; place-items:center; }
+
+  /* wordmarks, transparent */
+  #wm-light, #wm-dark { display:inline-flex; align-items:center; gap:22px; padding:24px 30px; }
+  #wm-light .wm, #wm-dark .wm { font-size:84px; }
+  #wm-dark .wm { color:#f2f2f0; }
+
+  /* x banner 1500x500 */
+  #x-banner { width:1500px; height:500px; background:var(--bg); padding:12px; box-sizing:border-box; display:grid; grid-template-columns:1fr 520px; gap:12px; }
+  .panel { position:relative; background:var(--panel); border-radius:10px; padding:22px; box-sizing:border-box; }
+  .kv { display:grid; grid-template-columns:auto auto; column-gap:28px; font-size:13px; line-height:1.55; color:var(--ink2); }
+  .kv b { font-weight:400; color:var(--ink); }
+  .h1 { font-weight:300; letter-spacing:-0.055em; line-height:.92; color:var(--ink); margin:0; }
+  .tile { position:absolute; display:flex; flex-direction:column; justify-content:space-between; background:var(--o); color:#fff; border-radius:10px; padding:16px; box-sizing:border-box; font-size:13px; }
+
+  /* linkedin 1584x396 */
+  #li-banner { width:1584px; height:396px; background:var(--bg); padding:12px; box-sizing:border-box; display:grid; grid-template-columns:1fr 460px; gap:12px; }
+</style>
+</head>
+<body>
+<template id="mark"><svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#0c0c0e"/><g fill="#3a3a40"><rect x="7" y="7" width="5" height="5" rx="1"/><rect x="13.5" y="7" width="5" height="5" rx="1"/><rect x="20" y="7" width="5" height="5" rx="1"/><rect x="7" y="13.5" width="5" height="5" rx="1"/><rect x="20" y="13.5" width="5" height="5" rx="1"/><rect x="7" y="20" width="5" height="5" rx="1"/><rect x="13.5" y="20" width="5" height="5" rx="1"/><rect x="20" y="20" width="5" height="5" rx="1"/></g><rect x="13.5" y="13.5" width="5" height="5" rx="1" fill="#ff5a1f"/></svg></template>
+
+<div class="board" id="x-avatar"><i data-mark="300"></i></div>
+
+<div class="board" id="wm-light"><i data-mark="92"></i><span class="wm">cl<span class="t">ı</span>cky</span></div>
+<br>
+<div class="board" id="wm-dark"><i data-mark="92"></i><span class="wm">cl<span class="t">ı</span>cky</span></div>
+
+<div class="board" id="x-banner">
+  <div class="panel">
+    <div style="display:flex;align-items:center;gap:12px"><i data-mark="40"></i><span class="wm" style="font-size:38px">cl<span class="t">ı</span>cky</span></div>
+    <h1 class="h1" style="position:absolute;left:22px;bottom:70px;font-size:118px">Tap the grid.<br>Ride the line.</h1>
+    <div class="mono" style="position:absolute;left:24px;bottom:26px;font-size:13px;color:var(--ink2)">5-second windows · paid in USDC · built on Arc</div>
+  </div>
+  <div class="panel" style="padding:0;overflow:hidden">
+    <div class="kv mono" style="position:absolute;left:22px;top:20px">
+      <span>Window</span><b>5s</b><span>Max payout</span><b>99x</b><span>Settlement</span><b>USDC</b><span>Status</span><b style="color:var(--o)">Live</b>
+    </div>
+    <div class="grid" id="bgrid" style="position:absolute;left:22px;right:22px;bottom:22px;top:130px;grid-template-columns:repeat(6,1fr)"></div>
+  </div>
+</div>
+
+<div class="board" id="li-banner">
+  <div class="panel">
+    <h1 class="h1" style="position:absolute;left:400px;top:30px;font-size:84px;line-height:1.02">Tap the grid.<br>Ride the line.</h1>
+    <div class="mono" style="position:absolute;left:402px;bottom:24px;font-size:13px;color:var(--ink2)">Tap-to-trade price grid · 5-second windows · built on Arc</div>
+  </div>
+  <div class="panel" style="padding:0;overflow:hidden">
+    <div style="position:absolute;left:22px;top:20px;display:flex;align-items:center;gap:12px"><i data-mark="34"></i><span class="wm" style="font-size:32px">cl<span class="t">ı</span>cky</span></div>
+    <div class="grid" id="lgrid" style="position:absolute;left:22px;right:22px;bottom:22px;top:84px;grid-template-columns:repeat(7,1fr)"></div>
+  </div>
+</div>
+
+<script>
+  const tpl = document.getElementById('mark').innerHTML;
+  document.querySelectorAll('[data-mark]').forEach(el => {
+    const s = el.dataset.mark;
+    el.outerHTML = tpl.replace('<svg ', `<svg width="${s}" height="${s}" `);
+  });
+  // demo grid: mostly dim cells, a few lit (taps), one diagonal path of white cells (the price line)
+  const fill = (id, cols, rows, lit) => {
+    const g = document.getElementById(id);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const d = document.createElement('div');
+      const k = `${c},${r}`;
+      d.className = 'cell ' + (lit.includes(k) ? 'lit' : (r + c) % 3 === 0 ? '' : 'dim');
+      g.appendChild(d);
+    }
+  };
+  fill('bgrid', 6, 4, ['4,0', '2,1', '5,2', '3,3']);
+  fill('lgrid', 7, 3, ['5,0', '3,1', '6,2']);
+</script>
+</body>
+</html>

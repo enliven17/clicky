@@ -40,7 +40,7 @@ export function cellAt(v: View, x: number, y: number) {
   return { col: Math.floor(tOfX(v, x) / COL_SEC), row: Math.floor(pOfY(v, y) / v.asset.step) };
 }
 
-const rose = (a: number) => `rgba(240,58,23,${a})`; // accent red
+const rose = (a: number) => `rgba(255,90,31,${a})`; // accent red
 const wine = (a: number) => `rgba(17,17,17,${a})`; // ink
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -208,8 +208,8 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
     ctx.shadowColor = "transparent";
     ctx.shadowBlur = 22;
     const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
-    g.addColorStop(0, b.status === "lost" ? "#ecece8" : b.status === "won" ? "#111111" : "#f03a17");
-    g.addColorStop(1, b.status === "lost" ? "#ecece8" : b.status === "won" ? "#111111" : "#f03a17");
+    g.addColorStop(0, b.status === "lost" ? "#ecece8" : b.status === "won" ? "#111111" : "#ff5a1f");
+    g.addColorStop(1, b.status === "lost" ? "#ecece8" : b.status === "won" ? "#111111" : "#ff5a1f");
     ctx.fillStyle = g;
     ctx.fill();
     ctx.shadowBlur = 0;
@@ -264,7 +264,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   }
   ctx.shadowColor = "transparent";
   ctx.shadowBlur = 14;
-  ctx.fillStyle = "#f03a17";
+  ctx.fillStyle = "#ff5a1f";
   ctx.beginPath();
   ctx.arc(hx, hy, 6, 0, Math.PI * 2);
   ctx.fill();
@@ -285,7 +285,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   const label = "$" + price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const lw = ctx.measureText(label).width + 26;
   roundRect(ctx, W - 8 - lw, hy - 17, lw, 34, 17);
-  ctx.fillStyle = "#f03a17";
+  ctx.fillStyle = "#ff5a1f";
   ctx.shadowColor = "transparent";
   ctx.shadowBlur = 16;
   ctx.fill();
@@ -306,7 +306,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   }
 }
 
-const LIME = "#f03a17"; // my wins
+const LIME = "#ff5a1f"; // my wins
 const FX_LIFE = 1.8;
 
 /** Wobbly blob burst + rays + sparks + floating "+$X". Removes finished effects in place. */

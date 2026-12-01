@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { NavLink } from "react-router-dom";
 import { play, toggleMusic, useSound } from "../audio";
 import Settings from "./Settings";
-import { ArclawMark, ArclawWordmark } from "./Brand";
+import { ClickyMark, ClickyWordmark } from "./Brand";
 import { Chevron, GearIcon, MusicIcon } from "./icons";
 
 /** Dot-matrix icon: each "#" in the 7x7 pattern is one dot. */
@@ -37,9 +37,9 @@ export default function Sidebar({ collapsed, onToggle }: Props) {
   return (
     <nav aria-label="Main navigation" className={`sidebar${collapsed ? " collapsed" : ""}`}>
       <div className="sidebar-logo">
-        <ArclawMark size={30} />
+        <ClickyMark size={30} />
         <span className="logo-text">
-          <ArclawWordmark size={26} />
+          <ClickyWordmark size={26} />
         </span>
       </div>
       <div className="sidebar-nav">

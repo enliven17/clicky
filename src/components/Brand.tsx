@@ -1,39 +1,47 @@
-/** arclaw brand.
- *  Wordmark: "ar" in ink, the shared "c" half ink / half red, "law" in red, so it reads
- *  as one word while "arc" and "claw" stay visible.
- *  Mark: two claw-swipe arcs (red outer, white inner) on an ink tile. Same drawing as public/arclaw-mark.svg. */
+/** clicky brand.
+ *  Mark: a 3x3 grid with the centre cell lit, i.e. one tap on the price grid.
+ *  Wordmark: "clicky" with a dotless i whose dot is an orange square (one lit cell). */
 
-export function ArclawMark({ size = 32 }: { size?: number }) {
+const CELLS: [number, number][] = [
+  [7, 7],
+  [13.5, 7],
+  [20, 7],
+  [7, 13.5],
+  [20, 13.5],
+  [7, 20],
+  [13.5, 20],
+  [20, 20],
+];
+
+export function ClickyMark({ size = 32 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="7" fill="#111111" />
-      <path d="M8.5 24C10 15 16 9.5 24 8" fill="none" stroke="#f03a17" strokeWidth="3.4" strokeLinecap="round" />
-      <path d="M14 25.5C15.2 19.8 18.8 16.2 24.5 15" fill="none" stroke="#ffffff" strokeWidth="3.4" strokeLinecap="round" />
+      <rect width="32" height="32" rx="7" fill="#0c0c0e" />
+      {CELLS.map(([x, y]) => (
+        <rect key={`${x}-${y}`} x={x} y={y} width="5" height="5" rx="1" fill="#3a3a40" />
+      ))}
+      <rect x="13.5" y="13.5" width="5" height="5" rx="1" fill="#ff5a1f" />
     </svg>
   );
 }
 
-export function ArclawWordmark({ size = 26 }: { size?: number }) {
+export function ClickyWordmark({ size = 26 }: { size?: number }) {
   return (
-    <span className="arclaw-wordmark" style={{ fontSize: size }} aria-label="arclaw">
-      <span className="ar" aria-hidden>
-        ar
+    <span className="clicky-wordmark" style={{ fontSize: size }} role="img" aria-label="clicky">
+      <span aria-hidden>cl</span>
+      <span className="tittle" aria-hidden>
+        ı
       </span>
-      <span className="c" aria-hidden>
-        c
-      </span>
-      <span className="law" aria-hidden>
-        law
-      </span>
+      <span aria-hidden>cky</span>
     </span>
   );
 }
 
-export function ArclawLogo({ size = 28 }: { size?: number }) {
+export function ClickyLogo({ size = 28 }: { size?: number }) {
   return (
-    <span className="arclaw-logo">
-      <ArclawMark size={size} />
-      <ArclawWordmark size={size * 0.95} />
+    <span className="clicky-logo">
+      <ClickyMark size={size} />
+      <ClickyWordmark size={size * 0.95} />
     </span>
   );
 }

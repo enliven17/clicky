@@ -12,12 +12,12 @@
   --ink-3: #9b9b95;
 
   /* the single accent */
-  --red: #f03a17;
-  --red-2: #ff6a4a;
-  --red-soft: #fde7e2;
+  --red: #ff5a1f; /* clicky orange */
+  --red-2: #ff7d4d;
+  --red-soft: #ffe6dc;
 
   --up: #1a9a52;
-  --down: #f03a17;
+  --down: #ff5a1f;
 
   --r: 8px;
   --gap: 10px;
@@ -50,8 +50,8 @@
   --rose-700: var(--red);
   --rose-800: var(--red-soft);
   --rose-900: var(--red-soft);
-  --rose-a12: rgba(240, 58, 23, 0.08);
-  --rose-a20: rgba(240, 58, 23, 0.12);
+  --rose-a12: rgba(255, 90, 31, 0.08);
+  --rose-a20: rgba(255, 90, 31, 0.12);
   --rose-a32: var(--line);
   --rose-a48: var(--line-2);
   --lime: var(--up);
@@ -422,34 +422,36 @@ a {
   z-index: 30;
 }
 
-/* ---------- arclaw wordmark ---------- */
+/* ---------- clicky wordmark ---------- */
 
-.arclaw-logo {
+.clicky-logo {
   display: inline-flex;
   align-items: center;
   gap: 10px;
 }
 
-.arclaw-wordmark {
+.clicky-wordmark {
   font-family: var(--font-body);
   font-weight: 600;
   letter-spacing: -0.045em;
   line-height: 1;
   white-space: nowrap;
-}
-
-.arclaw-wordmark .ar {
   color: var(--ink);
 }
 
-/* the shared "c": left half ink (end of "arc"), right half red (start of "claw") */
-.arclaw-wordmark .c {
-  background: linear-gradient(90deg, var(--ink) 50%, var(--red) 50%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+/* dotless i with an orange square for a dot: one lit grid cell */
+.clicky-wordmark .tittle {
+  position: relative;
+  display: inline-block;
 }
 
-.arclaw-wordmark .law {
-  color: var(--red);
+.clicky-wordmark .tittle::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0.04em;
+  width: 0.19em;
+  height: 0.19em;
+  translate: -50% 0;
+  background: var(--red);
 }
