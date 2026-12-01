@@ -171,7 +171,7 @@ contract TapVaultTest is Test {
         assertEq(p, player);
         assertEq(windowEnd, q.windowStart + 5);
         assertEq(uint8(st), uint8(TapVault.Status.Open));
-        assertEq(timeout, 24 hours);
+        assertEq(timeout, 1 hours);
         assertEq(stake, 10e6);
         assertEq(payout, 25e6);
         _assertSolvent();
@@ -457,7 +457,7 @@ contract TapVaultTest is Test {
         TapVault.Quote memory q = _quote(10e6, 25_000, 1);
         uint256 id = _place(q);
         uint256 at = vault.reclaimableAt(id);
-        assertEq(at, q.windowStart + q.windowLength + 24 hours);
+        assertEq(at, q.windowStart + q.windowLength + 1 hours);
 
         vm.warp(at - 1);
         vm.prank(player);
@@ -610,6 +610,115 @@ contract TapVaultTest is Test {
         vm.prank(resolver);
         vm.expectRevert(TapVault.BatchTooLarge.selector);
         vault.settleBets(new uint256[](101), new bool[](101));
+    }
+
+    // ------------------------------------------------------------ session keys
+
+    function test_session_placeBet_succeeds() public {
+        address sessionKey = makeAddr("sessionKey");
+        uint64 expiry = uint64(block.timestamp + 1 days);
+        uint128 maxStake = 50e6;
+
+        vm.expectEmit(address(vault));
+        emit TapVault.SessionUpdated(player, sessionKey, expiry, maxStake);
+        vm.prank(player);
+        vault.setSession(sessionKey, expiry, maxStake);
+
+        (address k, uint64 exp, uint128 maxS) = vault.sessions(player);
+        assertEq(k, sessionKey);
+        assertEq(exp, expiry);
+        assertEq(maxS, maxStake);
+
+        TapVault.Quote memory q = _quote(10e6, 25_000, 99);
+        bytes memory sig = _sign(q, signerKey);
+
+        vm.expectEmit(address(vault));
+        emit TapVault.BetPlaced(1, player, BTC, q, 25e6);
+        vm.prank(sessionKey);
+        uint256 id = vault.placeBet(q, sig);
+
+        assertEq(id, 1);
+        assertEq(vault.balanceOf(player), PLAYER_FUNDS - 10e6);
+        assertEq(vault.bankroll(), HOUSE_FUNDS - 15e6);
+        (address p,,,,,) = vault.bets(id);
+        assertEq(p, player);
+        _assertSolvent();
+    }
+
+    function test_session_expiredReverts() public {
+        address sessionKey = makeAddr("sessionKey");
+        uint64 expiry = uint64(block.timestamp + 60);
+        vm.prank(player);
+        vault.setSession(sessionKey, expiry, 50e6);
+
+        vm.warp(expiry + 1);
+        TapVault.Quote memory q = _quote(10e6, 25_000, 100);
+        bytes memory sig = _sign(q, signerKey);
+
+        vm.prank(sessionKey);
+        vm.expectRevert(abi.encodeWithSelector(TapVault.SessionExpired.selector, expiry, block.timestamp));
+        vault.placeBet(q, sig);
+    }
+
+    function test_session_stakeExceededReverts() public {
+        address sessionKey = makeAddr("sessionKey");
+        vm.prank(player);
+        vault.setSession(sessionKey, uint64(block.timestamp + 1 hours), 10e6);
+
+        TapVault.Quote memory q = _quote(10e6 + 1, 25_000, 101);
+        bytes memory sig = _sign(q, signerKey);
+
+        vm.prank(sessionKey);
+        vm.expectRevert(abi.encodeWithSelector(TapVault.SessionStakeExceeded.selector, 10e6 + 1, uint128(10e6)));
+        vault.placeBet(q, sig);
+    }
+
+    function test_session_revokeBlocksFutureBets() public {
+        address sessionKey = makeAddr("sessionKey");
+        vm.startPrank(player);
+        vault.setSession(sessionKey, uint64(block.timestamp + 1 hours), 50e6);
+        vm.expectEmit(address(vault));
+        emit TapVault.SessionUpdated(player, address(0), 0, 0);
+        vault.revokeSession();
+        vm.stopPrank();
+
+        TapVault.Quote memory q = _quote(10e6, 25_000, 102);
+        bytes memory sig = _sign(q, signerKey);
+        vm.prank(sessionKey);
+        vm.expectRevert(abi.encodeWithSelector(TapVault.NotQuotePlayer.selector, sessionKey, player));
+        vault.placeBet(q, sig);
+    }
+
+    function test_session_cannotWithdrawOrReclaim() public {
+        address sessionKey = makeAddr("sessionKey");
+        vm.prank(player);
+        vault.setSession(sessionKey, uint64(block.timestamp + 2 hours), 50e6);
+
+        TapVault.Quote memory q = _quote(10e6, 25_000, 103);
+        bytes memory sig = _sign(q, signerKey);
+        vm.prank(sessionKey);
+        uint256 id = vault.placeBet(q, sig);
+
+        vm.prank(sessionKey);
+        vm.expectRevert(abi.encodeWithSelector(TapVault.InsufficientBalance.selector, 0, 1e6));
+        vault.withdraw(1e6, sessionKey);
+
+        vm.warp(vault.reclaimableAt(id));
+        vm.prank(sessionKey);
+        vm.expectRevert(abi.encodeWithSelector(TapVault.NotBetPlayer.selector, id));
+        vault.reclaimStake(id);
+    }
+
+    function test_session_setInvalidReverts() public {
+        address sessionKey = makeAddr("sessionKey");
+        vm.startPrank(player);
+        vm.expectRevert(TapVault.InvalidSession.selector);
+        vault.setSession(sessionKey, uint64(block.timestamp), 50e6); // expiry not in future
+        vm.expectRevert(TapVault.InvalidSession.selector);
+        vault.setSession(sessionKey, uint64(block.timestamp + 1 hours), 1); // below minStake
+        vm.expectRevert(TapVault.InvalidSession.selector);
+        vault.setSession(player, uint64(block.timestamp + 1 hours), 50e6); // self-delegation
+        vm.stopPrank();
     }
 
     // ------------------------------------------------------------ fuzz

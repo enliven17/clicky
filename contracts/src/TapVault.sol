@@ -78,6 +78,13 @@ contract TapVault is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard, 
         uint128 payout;
     }
 
+    /// @notice Bounded session key authorized by a player solely to call `placeBet`.
+    struct Session {
+        address key;
+        uint64 expiry;
+        uint128 maxStakePerBet;
+    }
+
     // ---------------------------------------------------------------- storage
 
     IERC20 public immutable usdc;
@@ -85,6 +92,7 @@ contract TapVault is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard, 
     mapping(address => uint256) public balanceOf;
     mapping(address => mapping(uint256 => bool)) public nonceUsed;
     mapping(uint256 => Bet) public bets;
+    mapping(address => Session) public sessions;
 
     uint256 public nextBetId = 1;
     uint256 public bankroll;
@@ -111,6 +119,7 @@ contract TapVault is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard, 
     event LimitsUpdated(
         uint256 minStake, uint256 maxPayout, uint32 minMultiplierBps, uint32 maxMultiplierBps, uint24 settleTimeout
     );
+    event SessionUpdated(address indexed player, address indexed sessionKey, uint64 expiry, uint128 maxStakePerBet);
 
     // ---------------------------------------------------------------- errors
 
@@ -119,6 +128,9 @@ contract TapVault is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard, 
     error InsufficientBalance(uint256 available, uint256 required);
     error InsufficientBankroll(uint256 available, uint256 required);
     error NotQuotePlayer(address caller, address player);
+    error InvalidSession();
+    error SessionExpired(uint64 expiry, uint256 nowTs);
+    error SessionStakeExceeded(uint256 stake, uint128 maxStake);
     error InvalidSignature();
     error QuoteExpired(uint64 expiry, uint256 nowTs);
     error WindowAlreadyStarted(uint64 windowStart, uint256 nowTs);
@@ -152,7 +164,7 @@ contract TapVault is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard, 
         _grantRole(PAUSER_ROLE, admin);
 
         // Defaults mirror src/grid.ts (MIN_MULT 1.1, MAX_MULT 99).
-        _setLimits(1e5, 10_000e6, 11_000, 990_000, 24 hours); // 0.10 USDC min stake, 10k USDC max payout
+        _setLimits(1e5, 10_000e6, 11_000, 990_000, 1 hours); // 0.10 USDC min stake, 10k USDC max payout, 1h reclaim timeout
     }
 
     // ---------------------------------------------------------------- player funds
@@ -202,6 +214,29 @@ contract TapVault is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard, 
         usdc.safeTransfer(to, amount);
     }
 
+    // ---------------------------------------------------------------- session keys
+
+    /// @notice Authorize a bounded ephemeral key to call `placeBet` on the caller's behalf.
+    ///         Session keys can never call `withdraw` or `reclaimStake`.
+    function setSession(address key, uint64 expiry, uint128 maxStakePerBet) external {
+        if (key == address(0)) {
+            delete sessions[msg.sender];
+            emit SessionUpdated(msg.sender, address(0), 0, 0);
+            return;
+        }
+        if (key == msg.sender || expiry <= block.timestamp || maxStakePerBet < minStake) {
+            revert InvalidSession();
+        }
+        sessions[msg.sender] = Session({key: key, expiry: expiry, maxStakePerBet: maxStakePerBet});
+        emit SessionUpdated(msg.sender, key, expiry, maxStakePerBet);
+    }
+
+    /// @notice Immediately revoke the caller's active session key.
+    function revokeSession() external {
+        delete sessions[msg.sender];
+        emit SessionUpdated(msg.sender, address(0), 0, 0);
+    }
+
     // ---------------------------------------------------------------- betting
 
     /// @notice Place a bet using a signed quote. Debits the stake from the internal balance
@@ -214,7 +249,12 @@ contract TapVault is AccessControlDefaultAdminRules, Pausable, ReentrancyGuard, 
         returns (uint256 betId)
     {
         // --- checks (cheap first)
-        if (msg.sender != q.player) revert NotQuotePlayer(msg.sender, q.player);
+        if (msg.sender != q.player) {
+            Session memory s = sessions[q.player];
+            if (s.key == address(0) || s.key != msg.sender) revert NotQuotePlayer(msg.sender, q.player);
+            if (block.timestamp > s.expiry) revert SessionExpired(s.expiry, block.timestamp);
+            if (q.stake > s.maxStakePerBet) revert SessionStakeExceeded(q.stake, s.maxStakePerBet);
+        }
         if (block.timestamp > q.expiry) revert QuoteExpired(q.expiry, block.timestamp);
         if (block.timestamp >= q.windowStart) revert WindowAlreadyStarted(q.windowStart, block.timestamp);
         if (q.windowLength == 0) revert InvalidWindow();

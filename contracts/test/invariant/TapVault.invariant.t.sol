@@ -76,6 +76,36 @@ contract TapVaultHandler is Test {
         openIds.push(vault.placeBet(q, abi.encodePacked(r, s, v)));
     }
 
+    function placeBetViaSession(uint256 who, uint256 stake, uint32 multBps) external {
+        address p = players[who % players.length];
+        uint256 bal = vault.balanceOf(p);
+        if (bal < vault.minStake()) return;
+        stake = bound(stake, vault.minStake(), bal);
+        multBps = uint32(bound(multBps, 11_000, 990_000));
+        uint256 payout = (stake * multBps) / 10_000;
+        if (payout > vault.maxPayout() || payout - stake > vault.bankroll()) return;
+
+        address sk = makeAddr(string(abi.encodePacked("sk", vm.toString(who % players.length))));
+        vm.prank(p);
+        vault.setSession(sk, uint64(block.timestamp + 1 days), uint128(stake));
+
+        TapVault.Quote memory q = TapVault.Quote({
+            player: p,
+            assetId: keccak256("BTC-USD"),
+            windowStart: uint64(block.timestamp + 5),
+            windowLength: 5,
+            priceLo: 1e8,
+            priceHi: 2e8,
+            stake: stake,
+            multiplierBps: multBps,
+            expiry: uint64(block.timestamp + 2),
+            nonce: ++nonce
+        });
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(signerKey, vault.hashQuote(q));
+        vm.prank(sk);
+        openIds.push(vault.placeBet(q, abi.encodePacked(r, s, v)));
+    }
+
     function settle(uint256 idx, bool won) external {
         if (openIds.length == 0) return;
         idx %= openIds.length;
