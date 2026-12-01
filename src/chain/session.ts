@@ -1,236 +1,129 @@
+import bs58 from "bs58";
+import { Keypair, PublicKey, Transaction } from "@solana/web3.js";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { CLUSTER, USDC_MINT, connection } from "./config";
 import {
-  createWalletClient,
-  http,
-  parseEther,
-  parseGwei,
-  type Address,
-  type Hex,
-} from "viem";
-import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { TAP_VAULT_ABI } from "./abi";
-import { ARC_CHAIN_ID, ARC_RPC_URL, arcTestnet, getAddresses } from "./config";
-import { getWalletClient, publicClient } from "./wallet";
+  PROGRAM_ID,
+  battlePda,
+  depositIx,
+  joinBattleIx,
+  reclaimStakeIx,
+  refundBattleEntryIx,
+  revokeSessionIx,
+  setSessionIx,
+  withdrawIx,
+  type PlayerAccount,
+} from "./program";
+import type { SendTx } from "./wallet";
+
+export const USDC = 1_000_000;
+const toRaw = (usdc: number) => BigInt(Math.round(usdc * USDC));
 
 export type SessionInfo = {
-  localAddress: Address | null;
-  onChainKey: Address | null;
+  localAddress: string | null;
+  onChainKey: string | null;
   expiry: number;
   maxStakeUsdc: number;
-  gasUsdc: number;
   active: boolean;
 };
 
-export type SignedQuote = {
-  player: string;
-  assetId: string;
-  windowStart: string;
-  windowLength: number;
-  priceLo: string;
-  priceHi: string;
-  stake: string;
-  multiplierBps: number;
-  expiry: string;
-  nonce: string;
-};
+export const NO_SESSION: SessionInfo = { localAddress: null, onChainKey: null, expiry: 0, maxStakeUsdc: 0, active: false };
 
-function storageKey(player: Address, vault: Address) {
-  return `clicky.sk.${ARC_CHAIN_ID}.${vault.toLowerCase()}.${player.toLowerCase()}`;
-}
-
-export function getOrCreateSessionKey(player: Address): { privateKey: Hex; address: Address } | null {
-  const { tapVault } = getAddresses();
-  if (!tapVault) return null;
-  const key = storageKey(player, tapVault);
-  let pk = localStorage.getItem(key) as Hex | null;
-  if (!pk || !pk.startsWith("0x") || pk.length !== 66) {
-    pk = generatePrivateKey();
-    localStorage.setItem(key, pk);
-  }
-  const account = privateKeyToAccount(pk);
-  return { privateKey: pk, address: account.address };
-}
-
-export async function readSessionInfo(player: Address): Promise<SessionInfo> {
-  const { tapVault } = getAddresses();
-  if (!tapVault) {
-    return { localAddress: null, onChainKey: null, expiry: 0, maxStakeUsdc: 0, gasUsdc: 0, active: false };
-  }
-  const local = getOrCreateSessionKey(player);
-  const [onChain, gasBal] = await Promise.all([
-    publicClient.readContract({
-      address: tapVault,
-      abi: TAP_VAULT_ABI,
-      functionName: "sessions",
-      args: [player],
-    }),
-    local ? publicClient.getBalance({ address: local.address }) : Promise.resolve(0n),
-  ]);
-
-  const onChainKey = onChain[0];
-  const expiry = Number(onChain[1]);
-  const maxStakeUsdc = Number(onChain[2]) / 1e6;
-  const gasUsdc = Number(gasBal) / 1e18;
-  const nowSec = Math.floor(Date.now() / 1000);
-  const active =
-    Boolean(local) &&
-    onChainKey.toLowerCase() === local!.address.toLowerCase() &&
-    expiry > nowSec + 30 &&
-    gasUsdc >= 0.002;
-
-  return {
-    localAddress: local?.address ?? null,
-    onChainKey,
-    expiry,
-    maxStakeUsdc,
-    gasUsdc,
-    active,
-  };
-}
+const storageKey = (owner: string) => `clicky.sk.${CLUSTER}.${PROGRAM_ID.toBase58()}.${owner}`;
 
 /**
- * One-time session setup: tops up 0.05 native USDC for Arc gas (if needed)
- * and registers the ephemeral session key on TapVault with expiry + maxStakePerBet.
+ * Browser-held key the player authorizes on-chain to place bets (and only bets) for a limited time.
+ * It never pays fees: the quote signer is the fee payer, so it needs no SOL.
  */
-export async function enableOneClickSession(
-  player: Address,
-  maxStakeUsdc = 50,
-  durationHours = 24,
-): Promise<SessionInfo> {
-  const { tapVault } = getAddresses();
-  if (!tapVault) throw new Error("TapVault address not configured");
-  const local = getOrCreateSessionKey(player);
-  if (!local) throw new Error("Failed to create local session key");
+const memo = new Map<string, Keypair>();
 
-  const walletClient = await getWalletClient();
-  const gasBal = await publicClient.getBalance({ address: local.address });
-  if (gasBal < parseEther("0.02")) {
-    const fundHash = await walletClient.sendTransaction({
-      account: player,
-      to: local.address,
-      value: parseEther("0.05"),
-      chain: arcTestnet,
-    });
-    await publicClient.waitForTransactionReceipt({ hash: fundHash });
-  }
-
-  const expiry = BigInt(Math.floor(Date.now() / 1000) + durationHours * 3600);
-  const maxStakeRaw = BigInt(Math.round(maxStakeUsdc * 1e6));
-  const hash = await walletClient.writeContract({
-    account: player,
-    address: tapVault,
-    abi: TAP_VAULT_ABI,
-    functionName: "setSession",
-    args: [local.address, expiry, maxStakeRaw],
-    chain: arcTestnet,
-  });
-  await publicClient.waitForTransactionReceipt({ hash });
-  return await readSessionInfo(player);
+export function getOrCreateSessionKey(owner: string): Keypair {
+  const cached = memo.get(owner);
+  if (cached) return cached;
+  const kp = loadOrCreate(storageKey(owner));
+  memo.set(owner, kp);
+  return kp;
 }
 
-export async function revokeOneClickSession(player: Address): Promise<void> {
-  const { tapVault } = getAddresses();
-  if (!tapVault) return;
-  const walletClient = await getWalletClient();
-  const hash = await walletClient.writeContract({
-    account: player,
-    address: tapVault,
-    abi: TAP_VAULT_ABI,
-    functionName: "revokeSession",
-    args: [],
-    chain: arcTestnet,
-  });
-  await publicClient.waitForTransactionReceipt({ hash });
-
-  // Sweep remaining gas back to player if enough to cover transfer fee
-  const local = getOrCreateSessionKey(player);
-  if (local) {
-    try {
-      const bal = await publicClient.getBalance({ address: local.address });
-      const gasCost = 21_000n * parseGwei("25");
-      if (bal > gasCost + parseEther("0.002")) {
-        const skClient = createWalletClient({
-          account: privateKeyToAccount(local.privateKey),
-          chain: arcTestnet,
-          transport: http(ARC_RPC_URL),
-        });
-        await skClient.sendTransaction({
-          to: player,
-          value: bal - gasCost,
-          gas: 21_000n,
-          maxFeePerGas: parseGwei("25"),
-          maxPriorityFeePerGas: parseGwei("2"),
-        });
-      }
-    } catch {
-      /* sweep is best-effort */
-    }
+function loadOrCreate(key: string): Keypair {
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved) return Keypair.fromSecretKey(bs58.decode(saved));
+  } catch {
+    /* corrupted or blocked storage: mint a fresh key below */
   }
+  const kp = Keypair.generate();
+  try {
+    localStorage.setItem(key, bs58.encode(kp.secretKey));
+  } catch {
+    /* private mode: the session lasts for this tab only */
+  }
+  return kp;
 }
 
-// Serialized nonce queue so rapid-fire taps never collide
-let txQueue: Promise<unknown> = Promise.resolve();
-let nextLocalNonce: { addr: string; nonce: number } | null = null;
-
-export function placeBetWithSession(
-  player: Address,
-  quote: SignedQuote,
-  signature: Hex,
-): Promise<Hex> {
-  const job = async (): Promise<Hex> => {
-    const { tapVault } = getAddresses();
-    if (!tapVault) throw new Error("TapVault address not configured");
-    const local = getOrCreateSessionKey(player);
-    if (!local) throw new Error("Session key missing");
-
-    const account = privateKeyToAccount(local.privateKey);
-    const skClient = createWalletClient({
-      account,
-      chain: arcTestnet,
-      transport: http(ARC_RPC_URL),
-    });
-
-    const chainNonce = await publicClient.getTransactionCount({
-      address: account.address,
-      blockTag: "pending",
-    });
-    const useNonce =
-      nextLocalNonce && nextLocalNonce.addr === account.address && nextLocalNonce.nonce >= chainNonce
-        ? nextLocalNonce.nonce
-        : chainNonce;
-
-    try {
-      const hash = await skClient.writeContract({
-        address: tapVault,
-        abi: TAP_VAULT_ABI,
-        functionName: "placeBet",
-        args: [
-          {
-            player: quote.player as Address,
-            assetId: quote.assetId as Hex,
-            windowStart: BigInt(quote.windowStart),
-            windowLength: quote.windowLength,
-            priceLo: BigInt(quote.priceLo),
-            priceHi: BigInt(quote.priceHi),
-            stake: BigInt(quote.stake),
-            multiplierBps: quote.multiplierBps,
-            expiry: BigInt(quote.expiry),
-            nonce: BigInt(quote.nonce),
-          },
-          signature,
-        ],
-        nonce: useNonce,
-        maxFeePerGas: parseGwei("25"),
-        maxPriorityFeePerGas: parseGwei("2"),
-      });
-      nextLocalNonce = { addr: account.address, nonce: useNonce + 1 };
-      return hash;
-    } catch (err) {
-      nextLocalNonce = null;
-      throw err;
-    }
+export function sessionInfo(owner: string, player: PlayerAccount | null): SessionInfo {
+  if (!player) return NO_SESSION;
+  const local = getOrCreateSessionKey(owner).publicKey.toBase58();
+  const onChainKey = player.sessionKey.equals(PublicKey.default) ? null : player.sessionKey.toBase58();
+  const expiry = Number(player.sessionExpiry);
+  return {
+    localAddress: local,
+    onChainKey,
+    expiry,
+    maxStakeUsdc: Number(player.sessionMaxStake) / USDC,
+    active: onChainKey === local && expiry > Date.now() / 1000 + 30,
   };
+}
 
-  const result = txQueue.then(job, job);
-  txQueue = result.catch(() => {});
-  return result;
+export async function enableOneClickSession(send: SendTx, owner: PublicKey, maxStakeUsdc = 50, hours = 24) {
+  const key = getOrCreateSessionKey(owner.toBase58()).publicKey;
+  const expiry = BigInt(Math.floor(Date.now() / 1000) + hours * 3600);
+  return await send(
+    new Transaction().add(setSessionIx({ payer: owner, owner, key, expiry, maxStake: toRaw(maxStakeUsdc) })),
+  );
+}
+
+export async function revokeOneClickSession(send: SendTx, owner: PublicKey) {
+  return await send(new Transaction().add(revokeSessionIx({ owner })));
+}
+
+/** Adds the session key's signature to a server co-signed `place_bet` and submits it. */
+export async function placeBetWithSession(owner: string, base64Tx: string): Promise<string> {
+  const tx = Transaction.from(Uint8Array.from(atob(base64Tx), (c) => c.charCodeAt(0)));
+  tx.partialSign(getOrCreateSessionKey(owner));
+  const signature = await connection.sendRawTransaction(tx.serialize());
+  const { lastValidBlockHeight, recentBlockhash } = tx;
+  const res = await connection.confirmTransaction(
+    { signature, blockhash: recentBlockhash!, lastValidBlockHeight: lastValidBlockHeight! },
+    "confirmed",
+  );
+  if (res.value.err) throw new Error("Bet rejected on-chain");
+  return signature;
+}
+
+export async function depositUsdc(send: SendTx, owner: PublicKey, usdc: number) {
+  const ownerToken = getAssociatedTokenAddressSync(USDC_MINT, owner);
+  return await send(
+    new Transaction().add(depositIx({ payer: owner, owner, ownerToken, usdcMint: USDC_MINT, amount: toRaw(usdc) })),
+  );
+}
+
+/** Withdraws to the wallet's own USDC account (created by the faucet or a previous deposit). */
+export async function withdrawUsdc(send: SendTx, owner: PublicKey, usdc: number) {
+  const destination = getAssociatedTokenAddressSync(USDC_MINT, owner);
+  return await send(
+    new Transaction().add(withdrawIx({ owner, destination, usdcMint: USDC_MINT, amount: toRaw(usdc) })),
+  );
+}
+
+export async function reclaimBet(send: SendTx, owner: PublicKey, bet: PublicKey, rentPayer: PublicKey) {
+  return await send(new Transaction().add(reclaimStakeIx({ owner, bet, rentPayer })));
+}
+
+export async function joinBattle(send: SendTx, owner: PublicKey, battleId: number) {
+  return await send(new Transaction().add(joinBattleIx({ payer: owner, owner, battle: battlePda(BigInt(battleId)) })));
+}
+
+export async function refundBattle(send: SendTx, owner: PublicKey, battleId: number) {
+  return await send(new Transaction().add(refundBattleEntryIx({ owner, battle: battlePda(BigInt(battleId)) })));
 }

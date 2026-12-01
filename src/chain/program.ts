@@ -6,14 +6,8 @@ import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.j
 import type { AccountMeta } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 
-const DEFAULT_PROGRAM_ID = "GnX37RFgeHFD2c6CVXXjpNv6ZRPv6PXw5Pfkz9EvR4j7";
-
-const cleanEnv = (v: unknown) => (typeof v === "string" ? v.replace(/^﻿/, "").trim() : "");
-
-// Optional chaining keeps the module importable from Node (tsx), where import.meta.env is undefined.
-export const PROGRAM_ID = new PublicKey(
-  cleanEnv(import.meta.env?.VITE_CLICKY_PROGRAM_ID) || DEFAULT_PROGRAM_ID,
-);
+/** Devnet deployment. Shared by the browser and Convex actions, so no bundler env lookups here. */
+export const PROGRAM_ID = new PublicKey("GnX37RFgeHFD2c6CVXXjpNv6ZRPv6PXw5Pfkz9EvR4j7");
 
 // ------------------------------------------------------------------ discriminators
 
