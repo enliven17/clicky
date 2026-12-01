@@ -94,6 +94,14 @@ forge build --sizes
 | [`brand/`](brand/) | Mark SVG, wordmarks, X avatar (`400x400`), X header (`1500x500`), LinkedIn banner (`1584x396`) and [BRAND.md](BRAND.md) |
 | [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md) | Security audit findings, fixes and validation |
 
+## Arc Testnet deployments (Chain ID `5042002`)
+
+| Contract | Address | Explorer |
+| :--- | :--- | :--- |
+| `TapVault` | `0x64b4F3669a895870279437035A53dD368368c01b` | [Blockscout ↗](https://explorer.testnet.arc.io/address/0x64b4F3669a895870279437035A53dD368368c01b) |
+| `BattlePool` | `0xf80aa7f6A6c9fe96F181434cBf6adF76929D1136` | [Blockscout ↗](https://explorer.testnet.arc.io/address/0xf80aa7f6A6c9fe96F181434cBf6adF76929D1136) |
+| `USDC` (ERC-20, 6 dp) | `0x3600000000000000000000000000000000000000` | [Blockscout ↗](https://explorer.testnet.arc.io/address/0x3600000000000000000000000000000000000000) |
+
 ## Testnet notice
 
 clicky runs on **Circle Arc Testnet (`5042002`)** using testnet USDC (`0x3600000000000000000000000000000000000000`). Get free testnet USDC from the [Circle Faucet](https://faucet.circle.com). Testnet tokens have no real-world value.
