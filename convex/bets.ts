@@ -32,13 +32,11 @@ export const getBet = internalQuery({
 export const getSettledBetsInRange = internalQuery({
   args: { startTime: v.number(), endTime: v.number() },
   handler: async (ctx, { startTime, endTime }) => {
-    const all = await ctx.db.query("bets").withIndex("by_createdAt").order("desc").take(1000);
-    return all.filter(
-      (b) =>
-        (b.status === "won" || b.status === "lost") &&
-        b.windowStart >= startTime &&
-        b.windowEnd <= endTime,
-    );
+    const inRound = await ctx.db
+      .query("bets")
+      .withIndex("by_windowStart", (q) => q.gte("windowStart", startTime).lt("windowStart", endTime))
+      .collect();
+    return inRound.filter((b) => (b.status === "won" || b.status === "lost") && b.windowEnd <= endTime);
   },
 });
 
