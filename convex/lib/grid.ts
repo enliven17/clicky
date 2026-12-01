@@ -1,40 +1,4 @@
-export type AssetId = "ETH" | "BTC" | "SOL";
-
-export type AssetConfig = {
-  id: AssetId;
-  pair: string;
-  coinbaseProduct: string;
-  binanceSymbol: string;
-  step: number;
-  fallbackVol: number;
-};
-
-export const ASSETS_CONFIG: Record<AssetId, AssetConfig> = {
-  ETH: {
-    id: "ETH",
-    pair: "ETH-USD",
-    coinbaseProduct: "ETH-USD",
-    binanceSymbol: "ETHUSDT",
-    step: 1,
-    fallbackVol: 0.48,
-  },
-  BTC: {
-    id: "BTC",
-    pair: "BTC-USD",
-    coinbaseProduct: "BTC-USD",
-    binanceSymbol: "BTCUSDT",
-    step: 25,
-    fallbackVol: 12,
-  },
-  SOL: {
-    id: "SOL",
-    pair: "SOL-USD",
-    coinbaseProduct: "SOL-USD",
-    binanceSymbol: "SOLUSDT",
-    step: 0.05,
-    fallbackVol: 0.024,
-  },
-};
+import { niceStep } from "./decimal";
 
 export const COL_SEC = 5;
 export const MIN_MULT = 1.1;
@@ -42,11 +6,6 @@ export const MAX_MULT = 99;
 const HOUSE = 0.8;
 
 export type Tick = { t: number; p: number };
-export type Tick8 = { t: number; p8: bigint };
-
-export function priceTo8(p: number): bigint {
-  return BigInt(Math.round(p * 1e8));
-}
 
 export function firstBettableCol(nowSec: number): number {
   return Math.floor(nowSec / COL_SEC) + 2;
@@ -76,30 +35,26 @@ export function multiplier(price: number, lo: number, hi: number, dt: number, vo
   return Math.min(MAX_MULT, Math.max(MIN_MULT, HOUSE / Math.max(p, 1e-9)));
 }
 
-/** Exact 8-decimal band touch check inside [t0, t1). */
-export function touched8(ticks: Tick8[], t0: number, t1: number, lo8: bigint, hi8: bigint): boolean {
-  let prev: Tick8 | undefined;
-  for (const k of ticks) {
-    if (k.t >= t1) break;
-    if (k.t >= t0) {
-      if (k.p8 >= lo8 && k.p8 <= hi8) return true;
-      if (prev && prev.t >= t0) {
-        const minP = prev.p8 < k.p8 ? prev.p8 : k.p8;
-        const maxP = prev.p8 > k.p8 ? prev.p8 : k.p8;
-        if (minP <= hi8 && maxP >= lo8) return true;
-      }
-    }
-    prev = k;
+/**
+ * DEX prices move in discrete swaps, so the path is the last swap price carried forward.
+ * A band is touched if the carried price at t0, any swap in [t0, t1), or a jump between them crosses it.
+ */
+export function touched18(carried: bigint | null, inWindow: bigint[], lo: bigint, hi: bigint): boolean {
+  let last = carried;
+  if (last !== null && last >= lo && last <= hi) return true;
+  for (const p of inWindow) {
+    if (p >= lo && p <= hi) return true;
+    if (last !== null && (last < p ? last : p) <= hi && (last > p ? last : p) >= lo) return true;
+    last = p;
   }
   return false;
 }
 
-/** Estimates std-dev per sqrt(second) from recent ticks, clamped safely around fallbackVol. */
+/** Std-dev per sqrt(second) from recent ticks, clamped around fallbackVol. */
 export function estimateVol(ticks: Tick[], fallbackVol: number): number {
   const minV = fallbackVol * 0.35;
   const maxV = fallbackVol * 4.0;
   if (ticks.length < 4) return fallbackVol;
-
   let sumSq = 0;
   let count = 0;
   for (let i = 1; i < ticks.length; i++) {
@@ -113,4 +68,11 @@ export function estimateVol(ticks: Tick[], fallbackVol: number): number {
   const vol = Math.sqrt(sumSq / count);
   if (!Number.isFinite(vol)) return fallbackVol;
   return Math.min(maxV, Math.max(minV, vol));
+}
+
+/** Grid row height + baseline volatility for a pool, sized so one row is roughly one 5s move. */
+export function gridParams(ticks: Tick[], price: number): { step: number; vol: number } {
+  const vol = estimateVol(ticks, price * 3e-4);
+  const step = niceStep(Math.max(price * 5e-4, vol * Math.sqrt(COL_SEC) * 0.8));
+  return { step, vol };
 }
