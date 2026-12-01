@@ -1,6 +1,6 @@
 // End-to-end check of the full player loop against the live Convex deployment and devnet:
 // deposit -> 1-Click session -> quote (CoinGecko-priced, server co-signed) -> bet -> automatic settlement.
-// Usage: npx tsx scripts/e2e-convex.ts <player-keypair.json> [pool]
+// Usage: npx tsx scripts/e2e-convex.ts <player-keypair.json> [market mint]
 import { readFileSync } from "node:fs";
 import { ConvexHttpClient } from "convex/browser";
 import { Connection, Keypair, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
@@ -8,7 +8,7 @@ import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { api } from "../convex/_generated/api";
 import { decodePlayer, depositIx, playerPda, setSessionIx } from "../src/chain/program";
 
-const SOL_USDC = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE";
+const SOL = "So11111111111111111111111111111111111111112"; // market id = token mint
 const env = Object.fromEntries(
   readFileSync(".env.local", "utf8")
     .split(/\r?\n/)
@@ -18,7 +18,7 @@ const env = Object.fromEntries(
 );
 
 async function main() {
-  const [keyPath, pool = SOL_USDC] = process.argv.slice(2);
+  const [keyPath, pool = SOL] = process.argv.slice(2);
   if (!keyPath) throw new Error("usage: e2e-convex.ts <player-keypair.json> [pool]");
   const owner = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(keyPath, "utf8"))));
   const convex = new ConvexHttpClient(env.VITE_CONVEX_URL);
