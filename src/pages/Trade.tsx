@@ -95,7 +95,7 @@ export default function Trade() {
     return () => cancelAnimationFrame(raf);
   }, [feeds]);
 
-  // wheel / trackpad pinch zooms the grid (both axes), like the reference app
+  // wheel / trackpad pinch zooms the grid on both axes
   useEffect(() => {
     const el = canvas.current!;
     const onWheel = (e: WheelEvent) => {

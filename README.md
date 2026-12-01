@@ -1,6 +1,4 @@
-# One More Tap
-
-*Tap the grid. Ride the line.*
+# Binary
 
 Tap-to-trade price grid. Pick a cell on the live chart; if the price touches that band inside its time window, the bet pays the cell multiplier.
 
@@ -15,13 +13,13 @@ npm install
 npm run dev
 ```
 
-Brand guidelines: [BRAND.md](BRAND.md).
-
 ## Pages
-
-- `/` – landing page
 
 - `/trade` – live grid, asset picker, stake picker, active traders
 - `/battles` – battle lobby
 - `/leaderboard` – weekly rankings
 - `/profile` – profile, referral link, wallet
+
+## Contracts
+
+Arc testnet contracts (TapVault, BattlePool) live in [`contracts/`](contracts/README.md), built and tested with Foundry.

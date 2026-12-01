@@ -3,15 +3,16 @@
   inset: 0;
   overflow: hidden;
   background:
-    var(--bg);
+    radial-gradient(ellipse at 70% 50%, #2e1220 0%, transparent 70%),
+    var(--wine-925);
   user-select: none;
 }
 
 .trade-canvas {
   position: absolute;
-  inset: 0 0 76px 0;
+  inset: 0;
   width: 100%;
-  height: calc(100% - 76px);
+  height: 100%;
   touch-action: none;
 }
 
@@ -25,7 +26,7 @@
 
 .trade-tl {
   top: 28px;
-  left: 20px;
+  left: calc(var(--nav-w, 256px) + 10px);
   transition: left 0.25s ease;
 }
 
@@ -35,13 +36,13 @@
 }
 
 .trade-bl {
-  bottom: 96px;
-  left: 20px;
+  bottom: 42px;
+  left: calc(var(--nav-w, 256px) + 12px);
   transition: left 0.25s ease;
 }
 
 .trade-br {
-  bottom: 96px;
+  bottom: 42px;
   right: 30px;
   display: flex;
   flex-direction: column;
@@ -61,7 +62,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--up);
+  background: var(--rose-500);
 }
 
 /* asset menu */

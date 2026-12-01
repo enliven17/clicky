@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { NavLink } from "react-router-dom";
 import { play, toggleMusic, useSound } from "../audio";
 import Settings from "./Settings";
-import { BattleIcon, Chevron, GearIcon, LeaderboardIcon, MusicIcon, ProfileIcon, TradeIcon } from "./icons";
+import { BattleIcon, Chevron, GearIcon, LeaderboardIcon, Logo, MusicIcon, ProfileIcon, TradeIcon } from "./icons";
 
 const LINKS = [
   { to: "/trade", label: "Trade", Icon: TradeIcon },
@@ -20,26 +20,22 @@ export default function Sidebar({ collapsed, onToggle }: Props) {
   return (
     <nav aria-label="Main navigation" className={`sidebar${collapsed ? " collapsed" : ""}`}>
       <div className="sidebar-logo">
-        <img src="/brand/logo-mark.png" alt="" width={28} height={28} />
-        <span className="logo-text">one more tap</span>
+        <Logo />
+        <span className="logo-text">binary</span>
       </div>
       <div className="sidebar-nav">
-        {LINKS.map(({ to, label, Icon }, i) => {
-          const key = `0${i + 1}`;
-          return (
+        {LINKS.map(({ to, label, Icon }) => (
           <NavLink key={to} to={to} onClick={() => play("tap")} aria-label={`Navigate to ${label}`} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
             <Icon />
             <span className="nav-label">{label}</span>
-            <span className="nav-key">{key}</span>
           </NavLink>
-          );
-        })}
+        ))}
       </div>
       <div className="sidebar-foot">
         <button aria-label="Settings" onClick={() => (setSettings(true), play("slideOn"))}>
           <GearIcon />
         </button>
-        <button aria-label={sound.playing ? "Pause music" : "Play music"} className={sound.playing ? "on" : undefined} onClick={toggleMusic}>
+        <button aria-label={sound.playing ? "Pause music" : "Play music"} className={sound.playing ? "rose" : undefined} onClick={toggleMusic}>
           <MusicIcon />
         </button>
       </div>
