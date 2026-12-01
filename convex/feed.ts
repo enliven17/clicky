@@ -23,7 +23,24 @@ export const listPools = query({
   handler: async (ctx) => {
     const pools = await ctx.db.query("pools").withIndex("by_volume").order("desc").take(100);
     return pools
-      .map(({ _id, _creationTime, watchedUntil, coverageFrom, streamAliveAt, seededAt, ...p }) => p)
+      .map((p) => ({
+        pool: p.pool,
+        name: p.name,
+        symbol: p.symbol,
+        baseToken: p.baseToken,
+        image: p.image,
+        dex: p.dex,
+        category: p.category,
+        featured: p.featured,
+        step: p.step,
+        vol: p.vol,
+        liquidityUsd: p.liquidityUsd,
+        volume24h: p.volume24h,
+        change24h: p.change24h,
+        lastPrice: p.lastPrice,
+        lastTradeAt: p.lastTradeAt,
+        updatedAt: p.updatedAt,
+      }))
       .sort((a, b) => Number(b.featured) - Number(a.featured));
   },
 });
@@ -106,10 +123,43 @@ export const claimLease = internalMutation({
       .withIndex("by_name", (q) => q.eq("name", STREAM))
       .unique();
     if (lease && lease.leaseUntil > now) return false;
-    if (lease) await ctx.db.patch(lease._id, { runId, leaseUntil: now + LEASE_MS });
+    if (lease) await ctx.db.patch(lease._id, { runId, nextRunId: undefined, leaseUntil: now + LEASE_MS });
     else await ctx.db.insert("streams", { name: STREAM, runId, leaseUntil: now + LEASE_MS });
     return true;
   },
+});
+
+/** A successor registers while the current run still streams; it takes over once subscribed. */
+export const claimSuccession = internalMutation({
+  args: { runId: v.string(), predecessor: v.string() },
+  handler: async (ctx, { runId, predecessor }) => {
+    const lease = await ctx.db
+      .query("streams")
+      .withIndex("by_name", (q) => q.eq("name", STREAM))
+      .unique();
+    if (!lease || lease.runId !== predecessor || lease.leaseUntil < Date.now()) return false;
+    await ctx.db.patch(lease._id, { nextRunId: runId });
+    return true;
+  },
+});
+
+export const completeHandoff = internalMutation({
+  args: { runId: v.string() },
+  handler: async (ctx, { runId }) => {
+    const lease = await ctx.db
+      .query("streams")
+      .withIndex("by_name", (q) => q.eq("name", STREAM))
+      .unique();
+    if (!lease || lease.nextRunId !== runId) return false;
+    // the old run sees the runId change on its next flush and exits without touching coverage
+    await ctx.db.patch(lease._id, { runId, nextRunId: undefined, leaseUntil: Date.now() + LEASE_MS });
+    return true;
+  },
+});
+
+export const streamTargets = internalQuery({
+  args: {},
+  handler: async (ctx) => ({ targets: await targets(ctx) }),
 });
 
 /** Pools with a viewer or an open bet right now. */
@@ -154,7 +204,8 @@ export const ingestStream = internalMutation({
       await ctx.db.patch(p._id, {
         ...(last && last.t >= p.lastTradeAt ? { lastTradeAt: last.t, lastPrice: last.p } : {}),
         ...(alive.includes(pool) ? { streamAliveAt: now } : {}),
-        ...(cov ? { coverageFrom: cov.from } : {}),
+        // a pool already covered (e.g. across a run handoff) keeps its unbroken coverage start
+        ...(cov && p.coverageFrom === 0 ? { coverageFrom: cov.from } : {}),
         ...(dropped.includes(pool) ? { coverageFrom: 0 } : {}),
       });
     }
@@ -227,8 +278,7 @@ export const upsertPool = internalMutation({
     const now = Date.now();
     if (existing) {
       // step is part of every open bet's band math, never change it once a pool is live
-      const { step: _step, ...rest } = args;
-      await ctx.db.patch(existing._id, { ...rest, updatedAt: now });
+      await ctx.db.patch(existing._id, { ...args, step: existing.step, updatedAt: now });
       return existing._id;
     }
     return await ctx.db.insert("pools", {

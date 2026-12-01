@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
 import { internal } from "./_generated/api";
+import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { to18 } from "./lib/decimal";
 
@@ -11,6 +12,8 @@ const CHANNEL = JSON.stringify({ channel: "OnchainTrade" });
 const FLUSH_MS = 400;
 const RUN_MS = 8.5 * 60_000; // node actions cap at 10 minutes; the next run picks up from here
 const IDLE_MS = 30_000;
+const HANDOFF_LEAD_MS = 45_000; // successor starts this long before the run ends, so coverage never breaks
+const HANDOFF_WAIT_MS = 20_000;
 /** Seconds after subscribing before swaps count for settlement (backlog replay finishes well within this). */
 export const WARMUP_SEC = 90;
 
@@ -22,14 +25,17 @@ type G2 = { c: "G2"; n: string; pa: string; pu: number; t: number; tx: string };
 /**
  * Single long-lived CoinGecko WebSocket shared by every viewer. Holds a lease so only one run streams,
  * subscribes to whatever pools are being watched, and flushes swaps into Convex every few hundred ms.
+ * Node actions are capped at 10 minutes, so each run hands over to a successor that is already
+ * subscribed before it stops: live coverage (and fast settlement) survives the rotation.
  */
 export const run = internalAction({
-  args: {},
-  handler: async (ctx): Promise<void> => {
+  args: { predecessor: v.optional(v.string()) },
+  handler: async (ctx, { predecessor }): Promise<void> => {
     const key = process.env.COINGECKO_API_KEY;
     if (!key) throw new Error("COINGECKO_API_KEY not configured");
     const runId = randomUUID();
-    if (!(await ctx.runMutation(internal.feed.claimLease, { runId }))) return;
+    const standby = predecessor ? await ctx.runMutation(internal.feed.claimSuccession, { runId, predecessor }) : false;
+    if (!standby && !(await ctx.runMutation(internal.feed.claimLease, { runId }))) return;
 
     const ws = new WebSocket(`${URL}?x_cg_pro_api_key=${encodeURIComponent(key)}`);
     const buffer: Trade[] = [];
@@ -80,8 +86,25 @@ export const run = internalAction({
 
     const deadline = Date.now() + RUN_MS;
     let lastBusy = Date.now();
+    let successorScheduled = false;
     try {
+      if (standby) {
+        // subscribe to everything the current run streams, then take over the lease
+        const { targets } = await ctx.runQuery(internal.feed.streamTargets, {});
+        const waitUntil = Date.now() + HANDOFF_WAIT_MS;
+        while (!ready && !closed && Date.now() < waitUntil) await new Promise((r) => setTimeout(r, 100));
+        if (targets.length) {
+          targets.forEach((p) => pending.add(p));
+          send(targets, "set_pools");
+        }
+        while (pending.size > 0 && !closed && Date.now() < waitUntil) await new Promise((r) => setTimeout(r, 100));
+        if (closed || !(await ctx.runMutation(internal.feed.completeHandoff, { runId }))) return;
+      }
       while (!closed && Date.now() < deadline) {
+        if (!successorScheduled && Date.now() > deadline - HANDOFF_LEAD_MS) {
+          successorScheduled = true;
+          await ctx.scheduler.runAfter(0, internal.streamer.run, { predecessor: runId });
+        }
         await new Promise((r) => setTimeout(r, FLUSH_MS));
         const res = await ctx.runMutation(internal.feed.ingestStream, {
           runId,
