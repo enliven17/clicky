@@ -3,8 +3,7 @@
   inset: 0;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 70% 50%, #2e1220 0%, transparent 70%),
-    var(--wine-925);
+    var(--bg);
   user-select: none;
 }
 
@@ -26,7 +25,7 @@
 
 .trade-tl {
   top: 28px;
-  left: calc(var(--nav-w, 256px) + 10px);
+  left: calc(var(--nav-w, 244px) + 20px);
   transition: left 0.25s ease;
 }
 
@@ -37,7 +36,7 @@
 
 .trade-bl {
   bottom: 42px;
-  left: calc(var(--nav-w, 256px) + 12px);
+  left: calc(var(--nav-w, 244px) + 20px);
   transition: left 0.25s ease;
 }
 
@@ -62,7 +61,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--rose-500);
+  background: var(--up);
 }
 
 /* asset menu */

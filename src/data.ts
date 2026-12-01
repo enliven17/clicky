@@ -27,7 +27,7 @@ export type User = {
   pnlPct?: number;
 };
 
-export const ME: User = { name: "Loving Abbot", handle: "lovingabbot40659", color: "#f9a58b", trades: 0, volume: "$0", pnl: 0, pnlPct: 0 };
+export const ME: User = { name: "Loving Abbot", handle: "lovingabbot40659", color: "#f5b82e", trades: 0, volume: "$0", pnl: 0, pnlPct: 0 };
 
 export const TRADERS: User[] = [
   { name: "forret", handle: "forretevm", color: "#f8d24a", trades: 366, volume: "$2k", pnl: 142, pnlPct: 8.5 },
@@ -54,26 +54,56 @@ export const LEADERBOARD: User[] = [
 ];
 
 export type Battle = {
+  id: string;
   title: string;
   status: "waiting" | "upcoming" | "live";
-  players?: string;
-  interested?: number;
-  startsIn?: string;
+  players: number;
+  maxPlayers: number;
+  prize: number;
+  startsInSec?: number;
   date?: string;
   host?: boolean;
+  mine?: boolean;
   assets: AssetId[];
+  roster: string[]; // handles
 };
 
 export const BATTLES: Battle[] = [
-  { title: "Open Battle", status: "waiting", players: "0/50", assets: ["BTC", "ETH", "???"] },
   {
+    id: "main",
     title: "Community Battles",
     status: "upcoming",
-    interested: 10,
-    startsIn: "23 hr",
+    players: 10,
+    maxPlayers: 64,
+    prize: 500,
+    startsInSec: 23 * 3600 + 14 * 60,
     date: "Nov 19, 20:00 GMT+3",
     host: true,
     assets: ["BTC", "ETH", "???"],
+    roster: ["sporadiccuisine493", "forretevm", "artyxeth", "lithio31"],
+  },
+  { id: "open", title: "Open Battle", status: "waiting", players: 0, maxPlayers: 50, prize: 0, assets: ["BTC", "ETH", "???"], roster: [] },
+  {
+    id: "night",
+    title: "Midnight Shift",
+    status: "live",
+    players: 18,
+    maxPlayers: 32,
+    prize: 120,
+    assets: ["???"],
+    roster: ["degenvampir", "to_the_mars_", "w1zzy72", "vssema11"],
+  },
+  {
+    id: "duo",
+    title: "Chrome vs Gold",
+    status: "upcoming",
+    players: 2,
+    maxPlayers: 2,
+    prize: 50,
+    startsInSec: 2 * 3600 + 5 * 60,
+    date: "Nov 18, 23:00 GMT+3",
+    assets: ["ETH"],
+    roster: ["flabbytechnicality503", "allimportantstinker606"],
   },
 ];
 
@@ -83,3 +113,4 @@ export const fmtUsd = (n: number, digits = 2) =>
   "$" + n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 export const fmtSigned = (n: number) => (n >= 0 ? "+" : "-") + fmtUsd(Math.abs(n));
+

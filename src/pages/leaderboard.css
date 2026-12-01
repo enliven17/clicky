@@ -1,0 +1,118 @@
+.lb-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.top3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.top-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "rank rank"
+    "avatar who"
+    "pnl pnl";
+  gap: 10px 12px;
+  align-items: center;
+  padding: 16px;
+}
+
+.top-card > .mono:first-child {
+  grid-area: rank;
+  font-size: 12px;
+}
+
+.top-card .avatar {
+  grid-area: avatar;
+}
+
+.top-card .who {
+  grid-area: who;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.top-card .who b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-pnl {
+  grid-area: pnl;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 18px;
+  font-weight: 500;
+}
+
+/* ---------- shared table ---------- */
+
+.table-card {
+  overflow: hidden;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  height: 38px;
+  padding: 0 16px;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.table td {
+  height: 52px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover td {
+  background: var(--surface-2);
+}
+
+.table .num {
+  text-align: right;
+}
+
+.col-rank {
+  width: 72px;
+}
+
+.cell-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.me-row td {
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 0;
+  background: var(--surface-2);
+}
+
+@media (max-width: 1000px) {
+  .top3 {
+    grid-template-columns: 1fr;
+  }
+}

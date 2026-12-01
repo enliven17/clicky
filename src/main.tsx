@@ -3,6 +3,7 @@ import { unlockAudio } from "./audio";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import "./index.css";
+import "./base.css";
 import Sidebar from "./components/Sidebar";
 import Trade from "./pages/Trade";
 import Battles from "./pages/Battles";
@@ -17,7 +18,7 @@ function Layout() {
     return () => window.removeEventListener("pointerdown", unlockAudio);
   }, []);
   return (
-    <div className="app" style={{ "--nav-w": collapsed ? "88px" : "256px" } as React.CSSProperties}>
+    <div className="app" style={{ "--nav-w": collapsed ? "76px" : "244px" } as React.CSSProperties}>
       <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
       <main className="main">
         <Outlet />

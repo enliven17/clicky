@@ -18,46 +18,42 @@ export const Logo = ({ size = 28, ...p }: P) => (
 );
 
 export const TradeIcon = ({ size, ...p }: P) => (
-  <svg {...svg(size, p)}>
-    <circle cx="12" cy="12" r="11" />
-    <path d="M5 15l4-4 3 3 6-6M14 8h4v4" stroke="#170a11" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  <svg {...svg(size, p)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 17l5-5 4 4 8-8M15 8h5v5" />
   </svg>
 );
 
 export const BattleIcon = ({ size, ...p }: P) => (
-  <svg {...svg(size, p)}>
-    <path d="M3 3h5l9 9-2 2-9-9zM21 3h-5l-4 4 2 2 4-4v3h3zM5 15l4 4-2 2-1-1-2 2-2-2 2-2-1-1zM19 15l-4 4 2 2 1-1 2 2 2-2-2-2 1-1z" />
+  <svg {...svg(size, p)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 4l9 9M4 4h4M4 4v4M20 4l-9 9M20 4h-4M20 4v4M7 14l3 3-3 3-3-3zM17 14l-3 3 3 3 3-3z" />
   </svg>
 );
 
 export const LeaderboardIcon = ({ size, ...p }: P) => (
-  <svg {...svg(size, p)}>
-    <circle cx="12" cy="9" r="7" />
-    <circle cx="12" cy="9" r="3" fill="#170a11" />
-    <path d="M7 15l-3 7 4-1 2 3 2-6M17 15l3 7-4-1-2 3-2-6" />
+  <svg {...svg(size, p)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 20V11h5v9M9 20V5h6v15M15 20v-6h5v6M3 20h18" />
   </svg>
 );
 
 export const ProfileIcon = ({ size, ...p }: P) => (
-  <svg {...svg(size, p)}>
-    <rect x="2" y="2" width="20" height="20" rx="6" />
-    <circle cx="12" cy="10" r="3.5" fill="#170a11" />
-    <path d="M6 19c1-3.5 3.5-5 6-5s5 1.5 6 5" fill="#170a11" />
+  <svg {...svg(size, p)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
   </svg>
 );
 
 export const GearIcon = ({ size = 18, ...p }: P) => (
-  <svg {...svg(size, p)}>
-    <path d="M12 2l2 2.5 3-.8.8 3 2.7 1.5-1.2 2.8 1.2 2.8-2.7 1.5-.8 3-3-.8L12 22l-2-2.5-3 .8-.8-3-2.7-1.5L4.7 13 3.5 10.2 6.2 8.7l.8-3 3 .8z" />
-    <circle cx="12" cy="12" r="3.5" fill="#170a11" />
+  <svg {...svg(size, p)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
   </svg>
 );
 
 export const MusicIcon = ({ size = 18, ...p }: P) => (
-  <svg {...svg(size, p)}>
-    <path d="M9 17V5l11-2v12" stroke="currentColor" strokeWidth="2" fill="none" />
-    <circle cx="6.5" cy="17.5" r="3" />
-    <circle cx="17.5" cy="15.5" r="3" />
+  <svg {...svg(size, p)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M9 18V5l11-2v13" />
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="17" cy="16" r="3" />
   </svg>
 );
 
@@ -77,19 +73,16 @@ export const UserSmall = ({ size = 12, ...p }: P) => (
 );
 
 export const WalletIcon = ({ size = 18, ...p }: P) => (
-  <svg {...svg(size, p)}>
-    <rect x="2" y="5" width="20" height="16" rx="5" />
-    <circle cx="16" cy="13" r="2" fill="#170a11" />
-    <path d="M5 5l9-3 2 3z" />
+  <svg {...svg(size, p)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="6" width="18" height="14" rx="3" />
+    <path d="M16 13h2M3 10h18" />
   </svg>
 );
 
 export const ChipsIcon = ({ size = 18, ...p }: P) => (
-  <svg {...svg(size, p)}>
-    <ellipse cx="9" cy="6" rx="7" ry="3" />
-    <path d="M2 6v3c0 1.7 3.1 3 7 3s7-1.3 7-3V6c0 1.7-3.1 3-7 3S2 7.7 2 6zM2 11v3c0 1.7 3.1 3 7 3s7-1.3 7-3v-3c0 1.7-3.1 3-7 3s-7-1.3-7-3z" opacity=".85" />
-    <ellipse cx="16" cy="15" rx="6" ry="2.6" />
-    <path d="M10 15v3c0 1.4 2.7 2.6 6 2.6s6-1.2 6-2.6v-3c0 1.4-2.7 2.6-6 2.6s-6-1.2-6-2.6z" opacity=".85" />
+  <svg {...svg(size, p)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <ellipse cx="12" cy="6" rx="8" ry="3" />
+    <path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
   </svg>
 );
 

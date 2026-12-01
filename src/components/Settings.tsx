@@ -1,4 +1,5 @@
 import { useState } from "react";
+import "./modal.css";
 import { TRACKS, play, setMusicVolume, setSfxVolume, skipTrack, toggleMusic, unlockAudio, useSound } from "../audio";
 import { Close, MusicIcon } from "./icons";
 

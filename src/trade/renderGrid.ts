@@ -37,8 +37,9 @@ export function cellAt(v: View, x: number, y: number) {
   return { col: Math.floor(tOfX(v, x) / COL_SEC), row: Math.floor(pOfY(v, y) / v.asset.step) };
 }
 
-const rose = (a: number) => `rgba(215,98,160,${a})`;
-const wine = (a: number) => `rgba(153,109,125,${a})`;
+const rose = (a: number) => `rgba(237,237,239,${a})`; // text white
+const cyan = (a: number) => `rgba(237,237,239,${a})`; // future-side grid
+const wine = (a: number) => `rgba(161,161,170,${a})`; // neutral grey
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
@@ -59,7 +60,7 @@ function userGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, n: numbe
   ctx.beginPath();
   ctx.ellipse(x, y + 3.5, 4.4, 2.8, 0, Math.PI, 0);
   ctx.fill();
-  ctx.font = "600 11px DM Sans";
+  ctx.font = "600 11px Inter";
   ctx.textAlign = "left";
   ctx.fillText(String(n), x + 7, y + 4);
 }
@@ -98,7 +99,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   ctx.lineWidth = 1;
   for (let c = c0; c <= c1; c++) {
     const x = Math.round(xOfT(v, c * COL_SEC)) + 0.5;
-    ctx.strokeStyle = x > nowX ? rose(0.16) : wine(0.1);
+    ctx.strokeStyle = x > nowX ? cyan(0.06) : wine(0.04);
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, H);
@@ -107,9 +108,9 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   for (let r = r0; r <= r1; r++) {
     const y = Math.round(yOfP(v, r * step)) + 0.5;
     const g = ctx.createLinearGradient(0, 0, W, 0);
-    g.addColorStop(0, wine(0.1));
-    g.addColorStop(nowX / W, wine(0.12));
-    g.addColorStop(Math.min(1, (nowX + 40) / W), rose(0.16));
+    g.addColorStop(0, wine(0.04));
+    g.addColorStop(nowX / W, wine(0.05));
+    g.addColorStop(Math.min(1, (nowX + 40) / W), cyan(0.06));
     ctx.strokeStyle = g;
     ctx.beginPath();
     ctx.moveTo(0, y);
@@ -118,7 +119,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   }
   for (let c = c0; c <= c1; c++) {
     const x = xOfT(v, c * COL_SEC);
-    ctx.fillStyle = x > nowX ? rose(0.5) : wine(0.45);
+    ctx.fillStyle = x > nowX ? cyan(0.22) : wine(0.14);
     for (let r = r0; r <= r1; r++) ctx.fillRect(x - 1.5, yOfP(v, r * step) - 1.5, 3, 3);
   }
 
@@ -136,7 +137,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
         if (t0 + COL_SEC < now) {
           if (t0 > history[0].t && touched(history, t0, t0 + COL_SEC, r * step, (r + 1) * step)) {
             ctx.fillStyle = rose(0.35);
-            ctx.font = "500 17px DM Sans";
+            ctx.font = "500 17px Inter";
             ctx.textAlign = "center";
             ctx.fillText(`+$${(5 + h * 60).toFixed(2)}`, x + w / 2, y + hh / 2 + 6);
           }
@@ -161,9 +162,9 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
       const m = multiplier(price, r * step, (r + 1) * step, t0 - now, asset.vol);
       const { x, y, w, h } = cellRect(v, c, r);
       ctx.fillStyle = wine(alpha);
-      ctx.font = "500 14px DM Sans";
+      ctx.font = "15px JetBrains Mono";
       ctx.fillText(fmtMult(m), x + w - 13, y + h - 6);
-      ctx.font = "500 11px DM Sans";
+      ctx.font = "11px JetBrains Mono";
       ctx.fillText("x", x + w - 4, y + h - 6);
     }
   }
@@ -178,7 +179,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = "#fff";
-    ctx.font = "700 16px DM Sans";
+    ctx.font = "700 16px Inter";
     ctx.textAlign = "center";
     ctx.fillText(`$${stake}`, x + w / 2, y + h / 2 + 5);
   }
@@ -198,19 +199,19 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
     ctx.translate(cx, cy);
     ctx.scale(pop, pop);
     roundRect(ctx, -w / 2 + 2, -h / 2 + 2, w - 4, h - 4, 8);
-    ctx.shadowColor = b.status === "lost" ? "transparent" : "rgba(238,242,90,.75)";
-    ctx.shadowBlur = 22;
+    ctx.shadowColor = "transparent";
+    ctx.shadowBlur = 0;
     const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
-    g.addColorStop(0, b.status === "lost" ? "#5a4a52" : "#f9fb9a");
-    g.addColorStop(1, b.status === "lost" ? "#3a2a32" : "#e6ee3c");
+    g.addColorStop(0, b.status === "lost" ? "#1e1e22" : b.status === "won" ? "#3fb950" : "#ededef");
+    g.addColorStop(1, b.status === "lost" ? "#17171a" : b.status === "won" ? "#3fb950" : "#d4d4d8");
     ctx.fillStyle = g;
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = b.status === "lost" ? "#b28897" : "#2c1a0a";
+    ctx.fillStyle = b.status === "lost" ? "#64646c" : "#0a0a0b";
     ctx.textAlign = "center";
-    ctx.font = "700 17px DM Sans";
+    ctx.font = "700 17px Inter";
     ctx.fillText(`$${b.amount}`, 0, 2);
-    ctx.font = "600 10px DM Sans";
+    ctx.font = "600 10px Inter";
     ctx.globalAlpha *= 0.7;
     ctx.fillText(`${fmtMult(b.mult)}x`, 0, 17);
     ctx.restore();
@@ -219,14 +220,14 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   // price line
   ctx.save();
   const lg = ctx.createLinearGradient(0, 0, nowX, 0);
-  lg.addColorStop(0, "#d762a0");
-  lg.addColorStop(Math.max(0, 1 - 120 / nowX), "#e384b3");
+  lg.addColorStop(0, "#3a3a40");
+  lg.addColorStop(Math.max(0, 1 - 300 / nowX), "#8a8a92");
   lg.addColorStop(1, "#ffffff");
   ctx.strokeStyle = lg;
   ctx.lineWidth = 2.5;
   ctx.lineJoin = "round";
-  ctx.shadowColor = rose(0.6);
-  ctx.shadowBlur = 10;
+  ctx.shadowColor = "transparent";
+  ctx.shadowBlur = 0;
   ctx.beginPath();
   let started = false;
   for (const k of history) {
@@ -250,7 +251,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
     const ty = yOfP(v, p.p);
     const r = 16 - k;
     const gr = ctx.createRadialGradient(tx, ty, 0, tx, ty, r);
-    gr.addColorStop(0, rose(0.22 * (1 - k / 14)));
+    gr.addColorStop(0, rose(0.06 * (1 - k / 14)));
     gr.addColorStop(1, rose(0));
     ctx.fillStyle = gr;
     ctx.fillRect(tx - r, ty - r, r * 2, r * 2);
@@ -267,7 +268,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
 
   // price axis
   ctx.textAlign = "right";
-  ctx.font = "600 15px DM Sans";
+  ctx.font = "16px JetBrains Mono";
   const digits = step < 1 ? 2 : 0;
   for (let r = r0; r <= r1; r++) {
     const y = yOfP(v, r * step);
@@ -278,28 +279,28 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   const label = "$" + price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const lw = ctx.measureText(label).width + 26;
   roundRect(ctx, W - 8 - lw, hy - 17, lw, 34, 17);
-  ctx.fillStyle = "#e384b3";
-  ctx.shadowColor = rose(0.7);
-  ctx.shadowBlur = 16;
+  ctx.fillStyle = "#ededef";
+  ctx.shadowColor = "transparent";
+  ctx.shadowBlur = 0;
   ctx.fill();
   ctx.shadowBlur = 0;
-  ctx.fillStyle = "#2c1520";
+  ctx.fillStyle = "#0a0a0b";
   ctx.fillText(label, W - 21, hy + 5);
 
   // time axis
   ctx.textAlign = "center";
-  ctx.font = "500 14px DM Sans";
+  ctx.font = "14px JetBrains Mono";
   for (let c = c0; c <= c1; c++) {
     if (c % 2) continue;
     const x = xOfT(v, c * COL_SEC);
-    ctx.fillStyle = "rgba(38,17,27,.85)";
+    ctx.fillStyle = "rgba(10,10,11,.9)";
     ctx.fillRect(x - 46, H - 47, 92, 22);
     ctx.fillStyle = rose(0.9);
     ctx.fillText(timeLabel(c * COL_SEC), x, H - 31);
   }
 }
 
-const LIME = "#eef25a";
+const LIME = "#3fb950"; // my wins
 const FX_LIFE = 1.8;
 
 /** Wobbly blob burst + rays + sparks + floating "+$X". Removes finished effects in place. */
@@ -314,7 +315,7 @@ function drawFx(ctx: CanvasRenderingContext2D, v: View, fx: Fx[]) {
     }
     const x = xOfT(v, f.t);
     const y = yOfP(v, f.p);
-    const color = f.mine ? LIME : "#e384b3";
+    const color = f.mine ? LIME : "#a1a1aa";
     const scale = f.mine ? (f.big ? 1.35 : 1) : 0.6;
     const k = Math.min(1, age / 0.45);
     const ease = 1 - (1 - k) ** 3;
@@ -323,47 +324,23 @@ function drawFx(ctx: CanvasRenderingContext2D, v: View, fx: Fx[]) {
     ctx.translate(x, y);
 
     if (fade > 0) {
-      // blob
-      const R = (22 + ease * 34) * scale;
+      // ring
+      const R = (18 + ease * 26) * scale;
       ctx.beginPath();
-      for (let a = 0; a <= 64; a++) {
-        const th = (a / 64) * Math.PI * 2;
-        const wob = 1 + 0.13 * Math.sin(th * 5 + f.seed + age * 9) + 0.07 * Math.sin(th * 9 - age * 13);
-        const px = Math.cos(th) * R * wob;
-        const py = Math.sin(th) * R * wob;
-        if (a) ctx.lineTo(px, py);
-        else ctx.moveTo(px, py);
-      }
-      ctx.closePath();
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
-      g.addColorStop(0, hexA(color, 0.85 * fade));
-      g.addColorStop(1, hexA(color, 0.3 * fade));
+      g.addColorStop(0, hexA(color, 0.18 * fade));
+      g.addColorStop(1, hexA(color, 0.04 * fade));
       ctx.fillStyle = g;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 36 * fade;
       ctx.fill();
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 1.5;
       ctx.strokeStyle = hexA(color, fade);
       ctx.stroke();
-      ctx.shadowBlur = 0;
-
-      // rays
-      ctx.strokeStyle = hexA(color, fade);
-      ctx.lineWidth = 1.5;
-      for (let r = 0; r < 10; r++) {
-        const th = (r / 10) * Math.PI * 2 + f.seed;
-        const r0 = R * 1.05 + ease * 6;
-        const r1 = r0 + 10 * scale * fade;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(th) * r0, Math.sin(th) * r0);
-        ctx.lineTo(Math.cos(th) * r1, Math.sin(th) * r1);
-        ctx.stroke();
-      }
     }
 
     // sparks
-    const sparkColors = [color, "#ffffff", "#8ab4ff", "#e384b3"];
-    for (let s = 0; s < 14; s++) {
+    const sparkColors = [color, "#ededef", color, "#a1a1aa"];
+    for (let s = 0; s < 8; s++) {
       const th = s * 2.399 + f.seed;
       const sp = (60 + ((s * 37) % 50)) * scale;
       const px = Math.cos(th) * sp * age;
@@ -376,11 +353,11 @@ function drawFx(ctx: CanvasRenderingContext2D, v: View, fx: Fx[]) {
     const ta = age < 1.1 ? 1 : Math.max(0, 1 - (age - 1.1) / 0.5);
     const rise = -14 - ease * 22;
     ctx.globalAlpha = ta * (f.mine ? 1 : 0.7);
-    ctx.font = `800 ${Math.round((f.mine ? 22 : 15) * (f.big ? 1.2 : 1))}px DM Sans`;
+    ctx.font = `600 ${Math.round((f.mine ? 18 : 13) * (f.big ? 1.15 : 1))}px JetBrains Mono`;
     ctx.textAlign = "center";
     ctx.lineJoin = "round";
     ctx.lineWidth = 4;
-    ctx.strokeStyle = "#2a1408";
+    ctx.strokeStyle = "#0a0a0b";
     const label = `+$${f.amount.toFixed(2)}`;
     ctx.strokeText(label, 0, rise - R0(scale));
     ctx.fillStyle = color;

@@ -1,73 +1,100 @@
 import { useState } from "react";
 import { LEADERBOARD, ME, fmtSigned } from "../data";
 import { Avatar } from "../components/Avatar";
-import { Chevron, Medal, Share } from "../components/icons";
-import "./pages.css";
+import { AsciiHead, Empty } from "../components/Ascii";
+import { play } from "../audio";
+import "./leaderboard.css";
 
-const PERIODS = ["Day", "Week", "Month", "All time"];
+const PERIODS = ["Day", "Week", "Month", "All"] as const;
 
 export default function Leaderboard() {
   const [tab, setTab] = useState<"Rankings" | "Highlights">("Rankings");
-  const [period, setPeriod] = useState("Week");
-  const [open, setOpen] = useState(false);
+  const [period, setPeriod] = useState<(typeof PERIODS)[number]>("Week");
+  const top = LEADERBOARD.slice(0, 3);
 
   return (
     <div className="page-bg">
       <div className="page">
-        <h1 className="page-title">Leaderboard</h1>
-        <div className="lb-controls">
-          <div className="tabs">
-            {(["Rankings", "Highlights"] as const).map((t) => (
-              <button key={t} className={`tab${tab === t ? " active" : ""}`} onClick={() => setTab(t)}>
-                {t}
-              </button>
-            ))}
+        <AsciiHead title="Leaderboard" tag={`rankings / ${period.toLowerCase()}`}>
+          <div className="lb-controls">
+            <div className="tabs">
+              {(["Rankings", "Highlights"] as const).map((t) => (
+                <button key={t} className={`tab${tab === t ? " active" : ""}`} onClick={() => (setTab(t), play("tap"))}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            <div className="tabs">
+              {PERIODS.map((p) => (
+                <button key={p} className={`tab${period === p ? " active" : ""}`} onClick={() => (setPeriod(p), play("tap"))}>
+                  {p}
+                </button>
+              ))}
+            </div>
           </div>
-          <div style={{ position: "relative" }}>
-            <button className="tabs period" onClick={() => setOpen((o) => !o)}>
-              {period} <Chevron size={10} up={open} />
-            </button>
-            {open && (
-              <div className="popover period-menu">
-                {PERIODS.map((p) => (
-                  <button key={p} className={`menu-item${p === period ? " active" : ""}`} onClick={() => (setPeriod(p), setOpen(false))}>
-                    {p}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+        </AsciiHead>
 
-        {tab === "Rankings" ? (
-          <ol className="lb-list">
-            {LEADERBOARD.map((u, i) => (
-              <li key={u.handle} className={`lb-row${i < 3 ? " card top" : ""}`}>
-                <span className="lb-rank">{i < 3 ? <Medal rank={i + 1} /> : i + 1}</span>
-                <Avatar user={u} size={44} />
-                <span className="lb-user">
-                  <b>{u.name}</b>
-                  <span className="muted">@{u.handle}</span>
-                </span>
-                <b className="lb-pnl">{fmtSigned(u.pnl!)}</b>
-              </li>
-            ))}
-          </ol>
+        {tab === "Highlights" ? (
+          <div className="card">
+            <Empty title={`No highlights this ${period.toLowerCase()}`} hint="Big wins and streaks will be listed here." />
+          </div>
         ) : (
-          <p className="muted empty">No highlights this {period.toLowerCase()} yet.</p>
-        )}
+          <>
+            <div className="top3">
+              {top.map((u, i) => (
+                <div key={u.handle} className="card top-card">
+                  <span className="mono faint">#{i + 1}</span>
+                  <Avatar user={u} size={44} />
+                  <div className="who">
+                    <b>{u.name}</b>
+                    <span className="muted small">@{u.handle}</span>
+                  </div>
+                  <span className="mono up top-pnl">{fmtSigned(u.pnl!)}</span>
+                </div>
+              ))}
+            </div>
 
-        <div className="my-rank">
-          <Avatar user={ME} size={40} />
-          <span className="lb-user">
-            <span className="muted">Your rank</span>
-            <b>#1000+</b>
-          </span>
-          <b>$0</b>
-          <button className="share-btn" aria-label="Share rank">
-            <Share />
-          </button>
-        </div>
+            <div className="card table-card">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th className="col-rank">Rank</th>
+                    <th>Trader</th>
+                    <th className="num">PnL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {LEADERBOARD.map((u, i) => (
+                    <tr key={u.handle}>
+                      <td className="mono faint col-rank">{String(i + 1).padStart(2, "0")}</td>
+                      <td>
+                        <span className="cell-user">
+                          <Avatar user={u} size={28} />
+                          <span>{u.name}</span>
+                          <span className="faint small">@{u.handle}</span>
+                        </span>
+                      </td>
+                      <td className="mono num up">{fmtSigned(u.pnl!)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="me-row">
+                    <td className="mono col-rank">1000+</td>
+                    <td>
+                      <span className="cell-user">
+                        <Avatar user={ME} size={28} />
+                        <span>{ME.name}</span>
+                        <span className="badge">you</span>
+                      </span>
+                    </td>
+                    <td className="mono num">$0.00</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

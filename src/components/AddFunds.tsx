@@ -1,4 +1,5 @@
 import { useState } from "react";
+import "./modal.css";
 import { BankIcon, Chevron, ChipsIcon, Close, ScanIcon, WalletIcon } from "./icons";
 
 const OPTIONS = {
