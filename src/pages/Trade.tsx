@@ -389,26 +389,12 @@ export default function Trade() {
 
       {(!asset || feed.history.length === 0) && (
         <div className="trade-skel" role="status" aria-live="polite">
-          <div className="skel-stage" aria-hidden>
-            <div className="skel-hairlines" />
-            <svg className="skel-wave" viewBox="0 0 800 320" preserveAspectRatio="none">
-              <rect className="skel-hit-cell" x="488" y="88" width="96" height="72" rx="6" />
-              <line className="skel-now-line" x1="360" y1="0" x2="360" y2="320" />
-              <path
-                className="skel-price-path"
-                d="M 0 218 C 60 214, 96 176, 152 184 C 208 192, 240 132, 296 140 C 324 144, 344 128, 360 124"
-              />
-              <circle className="skel-price-ring" cx="360" cy="124" r="12" />
-              <circle className="skel-price-dot" cx="360" cy="124" r="4.5" />
-            </svg>
-          </div>
-          <div className="app-skel-status">
-            <span className="skel-mark-loader" aria-hidden>
-              <i /><i /><i />
-              <i /><i className="c" /><i />
-              <i /><i /><i />
-            </span>
-            <span className="label">Loading {asset?.symbol ?? "market"} swaps…</span>
+          <div className="skel-hairlines" aria-hidden />
+          <div className="app-skel-center">
+            <div className="app-skel-track" aria-hidden>
+              <span className="app-skel-bar" />
+            </div>
+            <span className="label muted">Loading {asset?.symbol ?? "market"}…</span>
           </div>
         </div>
       )}
