@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { useAction, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
+import { PublicKey } from "@solana/web3.js";
 import { api } from "../../convex/_generated/api";
 import { play } from "../audio";
-import { TAP_VAULT_ABI } from "../chain/abi";
-import { ARC_EXPLORER_URL, arcTestnet, getAddresses, shortAddr } from "../chain/config";
-import { getWalletClient, publicClient, useWallet } from "../chain/wallet";
+import { connection, explorerTx, shortAddr } from "../chain/config";
+import { BetStatus, decodeBet } from "../chain/program";
+import { reclaimBet } from "../chain/session";
+import { useWallet } from "../chain/wallet";
 import { fmtUsd, userFromAddress } from "../data";
 import { useVaultState } from "../store";
 import { Avatar } from "../components/Avatar";
@@ -12,19 +15,25 @@ import AddFunds from "../components/AddFunds";
 import { Copy, Eye } from "../components/icons";
 import "./pages.css";
 
+const DEFAULT_SETTLE_TIMEOUT = 3600; // exact value is read from the bet account on reclaim
+
+const errText = (e: unknown, fallback: string) =>
+  (e instanceof ConvexError ? String(e.data) : (e as Error)?.message)?.slice(0, 140) || fallback;
+
 export default function Profile() {
   const wallet = useWallet();
   const vault = useVaultState();
   const markBetRefunded = useAction(api.settle.markBetRefunded);
   const bets = useQuery(
     api.bets.getPlayerBets,
-    wallet.address ? { player: wallet.address.toLowerCase() } : "skip",
+    wallet.address ? { player: wallet.address } : "skip",
   );
 
   const [fundsTab, setFundsTab] = useState<"Deposit" | "Withdraw" | "1-Click" | null>(null);
   const [showAddr, setShowAddr] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [reclaimingId, setReclaimingId] = useState<number | null>(null);
+  const [reclaimingId, setReclaimingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const user = wallet.address
     ? userFromAddress(wallet.address)
@@ -47,26 +56,28 @@ export default function Profile() {
     }
   };
 
-  const handleReclaim = async (betId: number) => {
-    const { tapVault } = getAddresses();
-    if (!wallet.address || !tapVault) return;
-    setReclaimingId(betId);
+  const handleReclaim = async (bet: string) => {
+    const owner = wallet.publicKey;
+    if (!owner) return;
+    setReclaimingId(bet);
+    setNotice(null);
     try {
-      const wc = await getWalletClient();
-      const hash = await wc.writeContract({
-        account: wallet.address,
-        address: tapVault,
-        abi: TAP_VAULT_ABI,
-        functionName: "reclaimStake",
-        args: [BigInt(betId)],
-        chain: arcTestnet,
-      });
-      await publicClient.waitForTransactionReceipt({ hash });
-      await markBetRefunded({ betId, txHash: hash });
+      const info = await connection.getAccountInfo(new PublicKey(bet));
+      if (!info) throw new Error("This bet is already settled on-chain. It will update shortly.");
+      const acct = decodeBet(info.data);
+      if (acct.status !== BetStatus.Open) throw new Error("This bet is already settled on-chain.");
+      const unlockAt = Number(acct.windowEnd + acct.settleTimeout);
+      if (Date.now() / 1000 < unlockAt) {
+        throw new Error(`Reclaim opens at ${new Date(unlockAt * 1000).toLocaleTimeString()}.`);
+      }
+      const signature = await reclaimBet(wallet.send, owner, new PublicKey(bet), acct.rentPayer);
+      await markBetRefunded({ bet, signature });
       await vault.refresh();
       play("win");
-    } catch {
+      setNotice("Stake returned to your clicky balance.");
+    } catch (e) {
       play("decline");
+      setNotice(errText(e, "Reclaim failed"));
     } finally {
       setReclaimingId(null);
     }
@@ -86,7 +97,7 @@ export default function Profile() {
           <div className="head-side">
             <dl className="kv-list">
               <dt>Network</dt>
-              <dd>Arc Testnet (5042002)</dd>
+              <dd>Solana devnet</dd>
               <dt>Trades</dt>
               <dd>{totalTrades}</dd>
               <dt>Wins</dt>
@@ -123,7 +134,7 @@ export default function Profile() {
         <div className="row profile-grid">
           <section className="panel red wallet-panel">
             <div className="list-bar">
-              <span className="label">TapVault · Arc Testnet</span>
+              <span className="label">clicky balance · Solana devnet</span>
               <span className="label">USDC</span>
             </div>
             <div className="big-num">{fmtUsd(vault.vaultBalance)}</div>
@@ -160,8 +171,8 @@ export default function Profile() {
                 <div className="big-num">{fmtUsd(vault.walletUsdc)}</div>
               </div>
               <div className="panel grey">
-                <span className="label muted">Session Gas</span>
-                <div className="big-num">{vault.session.gasUsdc.toFixed(3)}</div>
+                <span className="label muted">Wallet SOL</span>
+                <div className="big-num">{vault.walletSol.toFixed(3)}</div>
               </div>
             </div>
           </section>
@@ -171,8 +182,13 @@ export default function Profile() {
           <div className="chip-head" style={{ marginBottom: 12 }}>
             <span className="chip-no">02</span> On-chain bets
           </div>
+          {notice && (
+            <p className="mono small" role="status" style={{ margin: "0 0 12px" }}>
+              {notice}
+            </p>
+          )}
           {!wallet.address ? (
-            <p className="empty-note">Connect your Arc Testnet wallet to view your on-chain bet history.</p>
+            <p className="empty-note">Connect your Solana wallet to view your on-chain bet history.</p>
           ) : !bets || bets.length === 0 ? (
             <p className="empty-note">No on-chain trades yet. Tap a cell on the trade grid to place your first one.</p>
           ) : (
@@ -190,11 +206,11 @@ export default function Profile() {
                 </thead>
                 <tbody>
                   {bets.map((b) => {
-                    const canReclaim = b.status === "open" && nowSec >= b.windowEnd + 3600;
+                    const canReclaim = b.status === "open" && nowSec >= b.windowEnd + DEFAULT_SETTLE_TIMEOUT;
                     return (
                       <tr key={b._id}>
-                        <td className="mono">#{b.betId}</td>
-                        <td className="mono">{b.assetId}</td>
+                        <td className="mono">{shortAddr(b.bet)}</td>
+                        <td className="mono">{b.symbol}</td>
                         <td className="mono">{fmtUsd(b.stake)}</td>
                         <td className="mono">{(b.multiplierBps / 10_000).toFixed(2)}x</td>
                         <td>
@@ -204,15 +220,15 @@ export default function Profile() {
                           {canReclaim ? (
                             <button
                               className="btn-line"
-                              disabled={reclaimingId === b.betId}
-                              onClick={() => void handleReclaim(b.betId)}
+                              disabled={reclaimingId === b.bet}
+                              onClick={() => void handleReclaim(b.bet)}
                             >
-                              {reclaimingId === b.betId ? "Reclaiming…" : "Reclaim"}
+                              {reclaimingId === b.bet ? "Reclaiming…" : "Reclaim"}
                             </button>
                           ) : (
                             <a
                               className="mono muted"
-                              href={`${ARC_EXPLORER_URL}/tx/${b.settleTxHash ?? b.txHash}`}
+                              href={explorerTx(b.settleSignature ?? b.signature)}
                               target="_blank"
                               rel="noreferrer"
                             >
