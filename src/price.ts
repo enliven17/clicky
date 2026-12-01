@@ -61,6 +61,8 @@ type SharedPriceStore = {
   feeds: Record<AssetId, Tick[]>;
   vols: Record<AssetId, number>;
   prices: Record<AssetId, number>;
+  targets: Record<AssetId, number>;
+  display: Record<AssetId, number>;
   status: FeedStatus;
   source: "coinbase" | "binance";
   ready: boolean;
@@ -75,10 +77,14 @@ function ensureStore(assets: Asset[]): SharedPriceStore {
   const feeds = Object.fromEntries(assets.map((a) => [a.id, [] as Tick[]])) as Record<AssetId, Tick[]>;
   const vols = Object.fromEntries(assets.map((a) => [a.id, a.vol])) as Record<AssetId, number>;
   const prices = Object.fromEntries(assets.map((a) => [a.id, a.start])) as Record<AssetId, number>;
+  const targets = { ...prices };
+  const display = { ...prices };
   shared = {
     feeds,
     vols,
     prices,
+    targets,
+    display,
     status: "connecting",
     source: "coinbase",
     ready: false,
@@ -92,15 +98,33 @@ function notify(store: SharedPriceStore) {
   store.subs.forEach((f) => f());
 }
 
-function pushTick(store: SharedPriceStore, asset: Asset, price: number, tsSec: number) {
-  const h = store.feeds[asset.id];
-  const last = h[h.length - 1];
-  const t = last && tsSec <= last.t ? last.t + 0.001 : tsSec;
-  h.push({ t, p: price });
-  const cutoff = t - KEEP_SEC;
-  while (h.length > 2 && h[0].t < cutoff) h.shift();
+/** Records a real exchange print as the target; a 60ms sampler eases the visual line smoothly to it. */
+function setRealPrice(store: SharedPriceStore, asset: Asset, price: number, tsSec: number) {
+  store.targets[asset.id] = price;
   store.prices = { ...store.prices, [asset.id]: price };
-  store.vols[asset.id] = estimateLocalVol(h, asset.vol);
+  const h = store.feeds[asset.id];
+  if (h.length === 0) {
+    store.display[asset.id] = price;
+    h.push({ t: tsSec, p: price });
+  }
+}
+
+/** Resamples seeded historical trades onto an even 0.25s grid with gentle smoothing so the initial line is organic. */
+function smoothSeed(raw: Tick[]): Tick[] {
+  if (raw.length < 2) return raw;
+  const tStart = raw[0].t;
+  const tEnd = raw[raw.length - 1].t;
+  const step = 0.25;
+  const out: Tick[] = [];
+  let idx = 0;
+  let ema = raw[0].p;
+  for (let t = tStart; t <= tEnd; t += step) {
+    while (idx + 1 < raw.length && raw[idx + 1].t <= t) idx++;
+    ema += (raw[idx].p - ema) * 0.35;
+    out.push({ t, p: ema });
+  }
+  out.push({ t: tEnd, p: raw[raw.length - 1].p });
+  return out;
 }
 
 function startLiveFeed(assets: Asset[], store: SharedPriceStore) {
@@ -128,8 +152,11 @@ function startLiveFeed(assets: Asset[], store: SharedPriceStore) {
     assets.map(async (a) => {
       const ticks = await seedAsset(a);
       if (ticks.length > 0) {
-        store.feeds[a.id] = ticks;
-        store.prices = { ...store.prices, [a.id]: ticks[ticks.length - 1].p };
+        const lastP = ticks[ticks.length - 1].p;
+        store.feeds[a.id] = smoothSeed(ticks);
+        store.prices = { ...store.prices, [a.id]: lastP };
+        store.targets[a.id] = lastP;
+        store.display[a.id] = lastP;
         store.vols[a.id] = estimateLocalVol(ticks, a.vol);
       }
     }),
@@ -141,6 +168,25 @@ function startLiveFeed(assets: Asset[], store: SharedPriceStore) {
       maybeNotify(true);
     }
   });
+
+  // Even 75ms visual sampler: glides smoothly toward the latest real exchange print (zero fake drift)
+  setInterval(() => {
+    if (!store.ready) return;
+    const now = Date.now() / 1000;
+    for (const a of assets) {
+      const h = store.feeds[a.id];
+      if (h.length === 0) continue;
+      const target = store.targets[a.id];
+      const cur = store.display[a.id];
+      const next = cur + (target - cur) * 0.24;
+      store.display[a.id] = next;
+      const last = h[h.length - 1];
+      const t = last && now <= last.t ? last.t + 0.001 : now;
+      h.push({ t, p: next });
+      const cutoff = t - KEEP_SEC;
+      while (h.length > 2 && h[0].t < cutoff) h.shift();
+    }
+  }, 75);
 
   // 2. Connect live WebSocket (Coinbase primary, Binance failover)
   const connect = () => {
@@ -178,7 +224,7 @@ function startLiveFeed(assets: Asset[], store: SharedPriceStore) {
             const p = Number(msg.price);
             if (a && Number.isFinite(p)) {
               const t = msg.time ? Date.parse(msg.time) / 1000 : Date.now() / 1000;
-              pushTick(store, a, p, t);
+              setRealPrice(store, a, p, t);
               lastTickAt = Date.now();
               store.ready = true;
               store.status = "live";
@@ -190,7 +236,7 @@ function startLiveFeed(assets: Asset[], store: SharedPriceStore) {
           const p = Number(msg.data.p);
           if (a && Number.isFinite(p)) {
             const t = msg.data.T ? msg.data.T / 1000 : Date.now() / 1000;
-            pushTick(store, a, p, t);
+            setRealPrice(store, a, p, t);
             lastTickAt = Date.now();
             store.ready = true;
             store.status = "live";

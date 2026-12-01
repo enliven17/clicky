@@ -231,20 +231,26 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   lg.addColorStop(1, "#111111");
   ctx.strokeStyle = lg;
   ctx.lineWidth = 2.5;
+  ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.shadowColor = "transparent";
   ctx.shadowBlur = 10;
   ctx.beginPath();
-  let started = false;
+  const pts: Array<{ x: number; y: number }> = [];
   for (const k of history) {
     const x = xOfT(v, k.t);
-    if (x < -20) continue;
-    const y = yOfP(v, k.p);
-    if (started) ctx.lineTo(x, y);
-    else {
-      ctx.moveTo(x, y);
-      started = true;
+    if (x < -40) continue;
+    pts.push({ x, y: yOfP(v, k.p) });
+  }
+  if (pts.length > 0) {
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i].x + pts[i + 1].x) * 0.5;
+      const my = (pts[i].y + pts[i + 1].y) * 0.5;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
     }
+    const lastPt = pts[pts.length - 1];
+    ctx.lineTo(lastPt.x, lastPt.y);
   }
   ctx.stroke();
   const hy = yOfP(v, price);
