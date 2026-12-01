@@ -1,73 +1,125 @@
 import { useState } from "react";
 import { LEADERBOARD, ME, fmtSigned } from "../data";
 import { Avatar } from "../components/Avatar";
-import { Chevron, Medal, Share } from "../components/icons";
+import { play } from "../audio";
 import "./pages.css";
 
-const PERIODS = ["Day", "Week", "Month", "All time"];
+const PERIODS = ["Day", "Week", "Month", "All"] as const;
 
 export default function Leaderboard() {
   const [tab, setTab] = useState<"Rankings" | "Highlights">("Rankings");
-  const [period, setPeriod] = useState("Week");
-  const [open, setOpen] = useState(false);
+  const [period, setPeriod] = useState<(typeof PERIODS)[number]>("Week");
+  const top = LEADERBOARD.slice(0, 3);
+  const volume = LEADERBOARD.reduce((a, u) => a + Math.max(0, u.pnl ?? 0), 0);
 
   return (
     <div className="page-bg">
       <div className="page">
-        <h1 className="page-title">Leaderboard</h1>
-        <div className="lb-controls">
-          <div className="tabs">
-            {(["Rankings", "Highlights"] as const).map((t) => (
-              <button key={t} className={`tab${tab === t ? " active" : ""}`} onClick={() => setTab(t)}>
-                {t}
-              </button>
-            ))}
+        <section className="panel head-panel">
+          <div>
+            <div className="chip-head">
+              <span className="chip-no">03</span> Rankings
+            </div>
           </div>
-          <div style={{ position: "relative" }}>
-            <button className="tabs period" onClick={() => setOpen((o) => !o)}>
-              {period} <Chevron size={10} up={open} />
-            </button>
-            {open && (
-              <div className="popover period-menu">
-                {PERIODS.map((p) => (
-                  <button key={p} className={`menu-item${p === period ? " active" : ""}`} onClick={() => (setPeriod(p), setOpen(false))}>
-                    {p}
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="head-side">
+            <dl className="kv-list">
+              <dt>Period</dt>
+              <dd>{period}</dd>
+              <dt>Traders ranked</dt>
+              <dd>{LEADERBOARD.length}</dd>
+              <dt>Total PnL</dt>
+              <dd>{fmtSigned(volume)}</dd>
+              <dt>Your rank</dt>
+              <dd>#1000+</dd>
+            </dl>
           </div>
-        </div>
+          <h1 className="page-title">Leaderboard</h1>
+          <div className="head-side" style={{ justifyContent: "flex-end" }}>
+            <div className="tabs">
+              {(["Rankings", "Highlights"] as const).map((t) => (
+                <button key={t} className={`tab${tab === t ? " active" : ""}`} onClick={() => (setTab(t), play("tap"))}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            <div className="tabs">
+              {PERIODS.map((p) => (
+                <button key={p} className={`tab${period === p ? " active" : ""}`} onClick={() => (setPeriod(p), play("tap"))}>
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
 
-        {tab === "Rankings" ? (
-          <ol className="lb-list">
-            {LEADERBOARD.map((u, i) => (
-              <li key={u.handle} className={`lb-row${i < 3 ? " card top" : ""}`}>
-                <span className="lb-rank">{i < 3 ? <Medal rank={i + 1} /> : i + 1}</span>
-                <Avatar user={u} size={44} />
-                <span className="lb-user">
-                  <b>{u.name}</b>
-                  <span className="muted">@{u.handle}</span>
-                </span>
-                <b className="lb-pnl">{fmtSigned(u.pnl!)}</b>
-              </li>
-            ))}
-          </ol>
+        {tab === "Highlights" ? (
+          <section className="panel">
+            <p className="empty-note">No highlights this {period.toLowerCase()} yet.</p>
+          </section>
         ) : (
-          <p className="muted empty">No highlights this {period.toLowerCase()} yet.</p>
-        )}
+          <>
+            <div className="row podium">
+              {top.map((u, i) => (
+                <section key={u.handle} className={`panel${i === 0 ? " red" : ""}`}>
+                  <div className="list-bar">
+                    <span className="label">0{i + 1} · {i === 0 ? "Top trader" : `Rank ${i + 1}`}</span>
+                    <Avatar user={u} size={32} />
+                  </div>
+                  <div>
+                    <div className="big-num">{fmtSigned(u.pnl!)}</div>
+                    <div className="label" style={{ marginTop: 10 }}>
+                      {u.name} · @{u.handle}
+                    </div>
+                  </div>
+                </section>
+              ))}
+            </div>
 
-        <div className="my-rank">
-          <Avatar user={ME} size={40} />
-          <span className="lb-user">
-            <span className="muted">Your rank</span>
-            <b>#1000+</b>
-          </span>
-          <b>$0</b>
-          <button className="share-btn" aria-label="Share rank">
-            <Share />
-          </button>
-        </div>
+            <section className="panel">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Rank</th>
+                    <th>Trader</th>
+                    <th className="num">PnL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {LEADERBOARD.map((u, i) => (
+                    <tr key={u.handle}>
+                      <td className="rank">{String(i + 1).padStart(2, "0")}</td>
+                      <td>
+                        <span className="who">
+                          <Avatar user={u} size={28} />
+                          <span className="who-text">
+                            {u.name}
+                            <small>@{u.handle}</small>
+                          </span>
+                        </span>
+                      </td>
+                      <td className="num">{fmtSigned(u.pnl!)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td className="rank">1000+</td>
+                    <td>
+                      <span className="who">
+                        <Avatar user={ME} size={28} />
+                        <span className="who-text">
+                          {ME.name}
+                          <small>You</small>
+                        </span>
+                      </span>
+                    </td>
+                    <td className="num">$0.00</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </section>
+          </>
+        )}
       </div>
     </div>
   );

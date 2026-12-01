@@ -17,7 +17,7 @@ function Layout() {
     return () => window.removeEventListener("pointerdown", unlockAudio);
   }, []);
   return (
-    <div className="app" style={{ "--nav-w": collapsed ? "88px" : "256px" } as React.CSSProperties}>
+    <div className="app" style={{ "--nav-w": collapsed ? "64px" : "172px" } as React.CSSProperties}>
       <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
       <main className="main">
         <Outlet />

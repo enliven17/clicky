@@ -1,6 +1,6 @@
-# Binary
+# arclaw
 
-Tap-to-trade price grid. Pick a cell on the live chart; if the price touches that band inside its time window, the bet pays the cell multiplier.
+Tap-to-trade price grid at [arclaw.app](https://arclaw.app). Pick a cell on the live chart; if the price touches that band inside its time window, the bet pays the cell multiplier.
 
 All sound (effects and the adaptive background music) is synthesized in the browser with WebAudio; there are no audio files.
 

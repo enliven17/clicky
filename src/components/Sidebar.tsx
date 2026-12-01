@@ -3,13 +3,30 @@ import { createPortal } from "react-dom";
 import { NavLink } from "react-router-dom";
 import { play, toggleMusic, useSound } from "../audio";
 import Settings from "./Settings";
-import { BattleIcon, Chevron, GearIcon, LeaderboardIcon, Logo, MusicIcon, ProfileIcon, TradeIcon } from "./icons";
+import { ArclawMark, ArclawWordmark } from "./Brand";
+import { Chevron, GearIcon, MusicIcon } from "./icons";
+
+/** Dot-matrix icon: each "#" in the 7x7 pattern is one dot. */
+export function DotIcon({ rows, size = 26 }: { rows: string[]; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 7 7" aria-hidden>
+      {rows.flatMap((r, y) => [...r].map((c, x) => (c === "#" ? <circle key={`${x}-${y}`} cx={x + 0.5} cy={y + 0.5} r={0.28} fill="currentColor" /> : null)))}
+    </svg>
+  );
+}
+
+const ICONS = {
+  trade: [".......", "......#", ".....#.", "#...#..", ".#.#...", "..#....", "......."],
+  battle: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
+  leaderboard: ["...#...", "...#...", "...#.#.", ".#.#.#.", ".#.#.#.", ".#.#.#.", "#######"],
+  profile: ["..###..", ".#...#.", ".#...#.", "..###..", ".......", ".#####.", "#.....#"],
+};
 
 const LINKS = [
-  { to: "/trade", label: "Trade", Icon: TradeIcon },
-  { to: "/battles", label: "Battle", Icon: BattleIcon },
-  { to: "/leaderboard", label: "Leaderboard", Icon: LeaderboardIcon },
-  { to: "/profile", label: "Profile", Icon: ProfileIcon },
+  { to: "/trade", label: "Trade", icon: ICONS.trade },
+  { to: "/battles", label: "Battle", icon: ICONS.battle },
+  { to: "/leaderboard", label: "Leaderboard", icon: ICONS.leaderboard },
+  { to: "/profile", label: "Profile", icon: ICONS.profile },
 ];
 
 type Props = { collapsed: boolean; onToggle: () => void };
@@ -20,13 +37,15 @@ export default function Sidebar({ collapsed, onToggle }: Props) {
   return (
     <nav aria-label="Main navigation" className={`sidebar${collapsed ? " collapsed" : ""}`}>
       <div className="sidebar-logo">
-        <Logo />
-        <span className="logo-text">binary</span>
+        <ArclawMark size={30} />
+        <span className="logo-text">
+          <ArclawWordmark size={26} />
+        </span>
       </div>
       <div className="sidebar-nav">
-        {LINKS.map(({ to, label, Icon }) => (
+        {LINKS.map(({ to, label, icon }) => (
           <NavLink key={to} to={to} onClick={() => play("tap")} aria-label={`Navigate to ${label}`} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
-            <Icon />
+            <DotIcon rows={icon} />
             <span className="nav-label">{label}</span>
           </NavLink>
         ))}

@@ -7,7 +7,7 @@ import { CELL, MAX_CELL, MIN_CELL, cellAt, draw, firstBettableCol, type Bet, typ
 import { play, setIntensity, unlockAudio } from "../audio";
 import { AssetIcon, Avatar } from "../components/Avatar";
 import AddFunds from "../components/AddFunds";
-import { ChipsIcon, Chevron, WalletIcon } from "../components/icons";
+import { ChipsIcon, Chevron } from "../components/icons";
 import "../trade/trade.css";
 
 type Menu = "asset" | "stake" | "online" | null;
@@ -32,6 +32,12 @@ export default function Trade() {
   live.current = { assetId, stake, crowd };
 
   const asset = ASSETS.find((a) => a.id === assetId)!;
+
+  const [openCount, setOpenCount] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setOpenCount(bets.current.filter((b) => b.status === "open").length), 300);
+    return () => clearInterval(id);
+  }, []);
 
   // render loop
   useEffect(() => {
@@ -224,7 +230,7 @@ export default function Trade() {
       </div>
 
       {/* active traders */}
-      <div className="trade-tr">
+      <div className="trade-bl">
         <button className="pill" aria-label={`${TRADERS.length + 2} active traders`} onClick={() => toggleMenu("online")}>
           <span className="avatar-stack">
             {TRADERS.slice(0, 3).map((u) => (
@@ -268,11 +274,30 @@ export default function Trade() {
         )}
       </div>
 
-      {/* wallet */}
-      <div className="trade-bl">
-        <button className="pill" aria-label="Wallet balance" onClick={() => (setFunds(true), play("slideOn"))}>
-          <WalletIcon className="rose-ico" />
-          {fmtUsd(balance)}
+      {/* readout + wallet tile */}
+      <div className="trade-tr">
+        <dl className="stats" aria-label="Market status">
+          <dt>Price</dt>
+          <dd>
+            <b>{fmtUsd(prices[assetId])}</b>
+          </dd>
+          <dt>Window</dt>
+          <dd>
+            <b>5s</b>
+          </dd>
+          <dt>Open bets</dt>
+          <dd>
+            <b>{openCount}</b>
+          </dd>
+          <dt>Status</dt>
+          <dd>
+            <b className="live">Live</b>
+          </dd>
+        </dl>
+        <button className="wallet-tile" aria-label="Wallet balance" onClick={() => (setFunds(true), play("slideOn"))}>
+          <span className="label">Wallet</span>
+          <b>{fmtUsd(balance)}</b>
+          <span className="label">Add funds +</span>
         </button>
       </div>
 

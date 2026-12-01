@@ -3,7 +3,8 @@ import { ME } from "../data";
 import { useBalance } from "../store";
 import { Avatar } from "../components/Avatar";
 import AddFunds from "../components/AddFunds";
-import { Copy, Eye, Help, Pencil } from "../components/icons";
+import { Copy, Eye } from "../components/icons";
+import { play } from "../audio";
 import "./pages.css";
 
 const ADDRESS = "0xd2265b0000000000000000000000000000dA701";
@@ -14,12 +15,12 @@ export default function Profile() {
   const [showAddr, setShowAddr] = useState(false);
   const [copied, setCopied] = useState(false);
   const link = `${location.origin}/@${ME.handle}`;
-  const [whole, cents] = balance.toFixed(2).split(".");
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
+      play("select");
       setTimeout(() => setCopied(false), 1200);
     } catch {
       /* clipboard blocked */
@@ -28,76 +29,87 @@ export default function Profile() {
 
   return (
     <div className="page-bg">
-      <div className="page profile">
-        <div className="profile-top">
-          <button className="icon-btn" aria-label="Edit profile">
-            <Pencil />
-          </button>
-          <div className="profile-id">
-            <Avatar user={ME} size={60} />
-            <b className="profile-name">{ME.name}</b>
-            <span className="muted">@{ME.handle}</span>
+      <div className="page">
+        <section className="panel head-panel">
+          <div className="chip-head">
+            <span className="chip-no">04</span> Account
           </div>
-          <button className="icon-btn" aria-label="Customize">
-            <Pencil />
-          </button>
-        </div>
-
-        <div className="follow">
-          <div>
-            <b className="rose">0</b>
-            <span>Following</span>
+          <div className="head-side">
+            <dl className="kv-list">
+              <dt>Handle</dt>
+              <dd>@{ME.handle}</dd>
+              <dt>Following</dt>
+              <dd>0</dd>
+              <dt>Followers</dt>
+              <dd>0</dd>
+              <dt>Wallet</dt>
+              <dd>
+                <button className="mono" onClick={() => setShowAddr((s) => !s)} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                  {showAddr ? ADDRESS : `${ADDRESS.slice(0, 8)}…${ADDRESS.slice(-5)}`} <Eye size={13} />
+                </button>
+              </dd>
+            </dl>
           </div>
-          <div>
-            <b className="rose">0</b>
-            <span>Followers</span>
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 20 }}>
+            <Avatar user={ME} size={72} />
+            <h1 className="page-title">{ME.name}</h1>
           </div>
-        </div>
-
-        <section className="card section">
-          <header className="section-head">
-            <h2 className="section-title">My Referral Link</h2>
-            <span className="muted small">@ Username</span>
-          </header>
-          <div className="ref-link">
-            <span>{link}</span>
-            <button aria-label="Copy referral link" onClick={copy}>
-              {copied ? <span className="small rose">Copied</span> : <Copy />}
+          <div className="head-side" style={{ justifyContent: "flex-end" }}>
+            <button className="btn-line" onClick={() => play("tap")}>
+              Edit profile
             </button>
           </div>
-          <footer className="section-foot">
-            <span className="avatar-stack">
-              {["#f6b8d8", "#e384b3", "#f9a58b"].map((c) => (
-                <span key={c} className="avatar" style={{ width: 18, height: 18, background: c, border: "1.5px solid #2a1220" }} />
-              ))}
-            </span>
-            My Referrals
-          </footer>
         </section>
 
-        <section className="card section">
-          <header className="section-head">
-            <h2 className="section-title">Wallet</h2>
-            <button className="muted small addr" onClick={() => setShowAddr((s) => !s)}>
-              {showAddr ? ADDRESS : `${ADDRESS.slice(0, 8)}...${ADDRESS.slice(-5)}`} <Eye />
-            </button>
-          </header>
-          <div className="wallet-amount">
-            ${Number(whole).toLocaleString("en-US")}
-            <small>.{cents}</small>
-          </div>
-          <div className="wallet-actions">
-            <button className="btn-outline">Withdraw</button>
-            <button className="btn-solid" onClick={() => setFunds(true)}>
-              Add Funds
-            </button>
-          </div>
-          <footer className="section-foot">Wallet History</footer>
-        </section>
+        <div className="row profile-grid">
+          <section className="panel red wallet-panel">
+            <div className="list-bar">
+              <span className="label">Wallet · demo balance</span>
+              <span className="label">USDC</span>
+            </div>
+            <div className="big-num">${balance.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div className="wallet-actions">
+              <button className="btn-light" onClick={() => (setFunds(true), play("slideOn"))}>
+                Add funds +
+              </button>
+              <button className="btn-line" style={{ borderColor: "rgba(255,255,255,.5)", color: "#fff" }} onClick={() => play("tap")}>
+                Withdraw
+              </button>
+            </div>
+          </section>
 
-        <p className="help">
-          <Help /> Need help? Chat with us here
-        </p>
+          <section className="panel">
+            <div className="list-bar" style={{ marginBottom: 16 }}>
+              <div className="chip-head">
+                <span className="chip-no">01</span> Referral link
+              </div>
+              <span className="label muted">10% of fees</span>
+            </div>
+            <div className="ref-link">
+              <span>{link}</span>
+              <button aria-label="Copy referral link" onClick={copy}>
+                {copied ? <span className="label" style={{ color: "var(--red)" }}>Copied</span> : <Copy />}
+              </button>
+            </div>
+            <div className="ref-stats">
+              <div className="panel grey">
+                <span className="label muted">Referrals</span>
+                <div className="big-num">0</div>
+              </div>
+              <div className="panel grey">
+                <span className="label muted">Earned</span>
+                <div className="big-num">$0.00</div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section className="panel">
+          <div className="chip-head">
+            <span className="chip-no">02</span> Recent activity
+          </div>
+          <p className="empty-note">No trades yet. Tap a cell on the trade grid to place your first one.</p>
+        </section>
       </div>
       {funds && <AddFunds onClose={() => setFunds(false)} />}
     </div>

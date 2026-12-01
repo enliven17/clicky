@@ -40,8 +40,8 @@ export function cellAt(v: View, x: number, y: number) {
   return { col: Math.floor(tOfX(v, x) / COL_SEC), row: Math.floor(pOfY(v, y) / v.asset.step) };
 }
 
-const rose = (a: number) => `rgba(215,98,160,${a})`;
-const wine = (a: number) => `rgba(153,109,125,${a})`;
+const rose = (a: number) => `rgba(240,58,23,${a})`; // accent red
+const wine = (a: number) => `rgba(17,17,17,${a})`; // ink
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
@@ -56,14 +56,14 @@ function cellRect(v: View, col: number, row: number) {
 }
 
 function userGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, n: number, alpha: number) {
-  ctx.fillStyle = rose(alpha);
+  ctx.fillStyle = wine(alpha * 0.7);
   ctx.beginPath();
   ctx.arc(x, y - 2.5, 2.6, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
   ctx.ellipse(x, y + 3.5, 4.4, 2.8, 0, Math.PI, 0);
   ctx.fill();
-  ctx.font = "600 11px DM Sans";
+  ctx.font = "600 11px Inter Tight";
   ctx.textAlign = "left";
   ctx.fillText(String(n), x + 7, y + 4);
 }
@@ -105,7 +105,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   ctx.lineWidth = 1;
   for (let c = c0; c <= c1; c++) {
     const x = Math.round(xOfT(v, c * COL_SEC)) + 0.5;
-    ctx.strokeStyle = x > nowX ? rose(0.16) : wine(0.1);
+    ctx.strokeStyle = wine(x > nowX ? 0.08 : 0.05);
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, H);
@@ -114,9 +114,9 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   for (let r = r0; r <= r1; r++) {
     const y = Math.round(yOfP(v, r * step)) + 0.5;
     const g = ctx.createLinearGradient(0, 0, W, 0);
-    g.addColorStop(0, wine(0.1));
-    g.addColorStop(nowX / W, wine(0.12));
-    g.addColorStop(Math.min(1, (nowX + 40) / W), rose(0.16));
+    g.addColorStop(0, wine(0.05));
+    g.addColorStop(nowX / W, wine(0.06));
+    g.addColorStop(Math.min(1, (nowX + 40) / W), wine(0.08));
     ctx.strokeStyle = g;
     ctx.beginPath();
     ctx.moveTo(0, y);
@@ -125,7 +125,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   }
   for (let c = c0; c <= c1; c++) {
     const x = xOfT(v, c * COL_SEC);
-    ctx.fillStyle = x > nowX ? rose(0.5) : wine(0.45);
+    ctx.fillStyle = wine(x > nowX ? 0.28 : 0.16);
     for (let r = r0; r <= r1; r++) ctx.fillRect(x - 1.5, yOfP(v, r * step) - 1.5, 3, 3);
   }
 
@@ -142,17 +142,17 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
         if (hitNow) continue;
         if (t0 + COL_SEC < now) {
           if (t0 > history[0].t && touched(history, t0, t0 + COL_SEC, r * step, (r + 1) * step)) {
-            ctx.fillStyle = rose(0.35);
-            ctx.font = "500 17px DM Sans";
+            ctx.fillStyle = wine(0.3);
+            ctx.font = "500 17px Inter Tight";
             ctx.textAlign = "center";
             ctx.fillText(`+$${(5 + h * 60).toFixed(2)}`, x + w / 2, y + hh / 2 + 6);
           }
           continue;
         }
         roundRect(ctx, x, y, w, hh, 10);
-        ctx.fillStyle = wine(0.07);
+        ctx.fillStyle = wine(0.025);
         ctx.fill();
-        ctx.strokeStyle = rose(0.22);
+        ctx.strokeStyle = wine(0.12);
         ctx.stroke();
         userGlyph(ctx, x + w - 24, y + 14, 1 + Math.floor(h * 100) % 3, 0.55);
       }
@@ -168,9 +168,9 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
       const m = multiplier(price, r * step, (r + 1) * step, t0 - now, asset.vol);
       const { x, y, w, h } = cellRect(v, c, r);
       ctx.fillStyle = wine(alpha);
-      ctx.font = `500 ${fs(v, 14)}px DM Sans`;
+      ctx.font = `500 ${fs(v, 14)}px Geist Mono`;
       ctx.fillText(fmtMult(m), x + w - 13, y + h - 6);
-      ctx.font = `500 ${fs(v, 11)}px DM Sans`;
+      ctx.font = `500 ${fs(v, 11)}px Geist Mono`;
       ctx.fillText("x", x + w - 4, y + h - 6);
     }
   }
@@ -179,13 +179,13 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   if (hover && hover.col >= firstCol) {
     const { x, y, w, h } = cellRect(v, hover.col, hover.row);
     roundRect(ctx, x, y, w, h, 10);
-    ctx.fillStyle = rose(0.14);
+    ctx.fillStyle = rose(0.08);
     ctx.fill();
     ctx.strokeStyle = rose(0.8);
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    ctx.fillStyle = "#fff";
-    ctx.font = `700 ${fs(v, 16)}px DM Sans`;
+    ctx.fillStyle = rose(1);
+    ctx.font = `500 ${fs(v, 16)}px Geist Mono`;
     ctx.textAlign = "center";
     ctx.fillText(`$${stake}`, x + w / 2, y + h / 2 + 5);
   }
@@ -205,19 +205,19 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
     ctx.translate(cx, cy);
     ctx.scale(pop, pop);
     roundRect(ctx, -w / 2 + 2, -h / 2 + 2, w - 4, h - 4, 8);
-    ctx.shadowColor = b.status === "lost" ? "transparent" : "rgba(238,242,90,.75)";
+    ctx.shadowColor = "transparent";
     ctx.shadowBlur = 22;
     const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
-    g.addColorStop(0, b.status === "lost" ? "#5a4a52" : "#f9fb9a");
-    g.addColorStop(1, b.status === "lost" ? "#3a2a32" : "#e6ee3c");
+    g.addColorStop(0, b.status === "lost" ? "#ecece8" : b.status === "won" ? "#111111" : "#f03a17");
+    g.addColorStop(1, b.status === "lost" ? "#ecece8" : b.status === "won" ? "#111111" : "#f03a17");
     ctx.fillStyle = g;
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = b.status === "lost" ? "#b28897" : "#2c1a0a";
+    ctx.fillStyle = b.status === "lost" ? "#9b9b95" : "#ffffff";
     ctx.textAlign = "center";
-    ctx.font = `700 ${fs(v, 17)}px DM Sans`;
+    ctx.font = `700 ${fs(v, 17)}px Inter Tight`;
     ctx.fillText(`$${b.amount}`, 0, 2);
-    ctx.font = `600 ${fs(v, 10)}px DM Sans`;
+    ctx.font = `600 ${fs(v, 10)}px Inter Tight`;
     ctx.globalAlpha *= 0.7;
     ctx.fillText(`${fmtMult(b.mult)}x`, 0, 17);
     ctx.restore();
@@ -226,13 +226,13 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   // price line
   ctx.save();
   const lg = ctx.createLinearGradient(0, 0, nowX, 0);
-  lg.addColorStop(0, "#d762a0");
-  lg.addColorStop(Math.max(0, 1 - 120 / nowX), "#e384b3");
-  lg.addColorStop(1, "#ffffff");
+  lg.addColorStop(0, "#d8d8d3");
+  lg.addColorStop(Math.max(0, 1 - 160 / nowX), "#5c5c57");
+  lg.addColorStop(1, "#111111");
   ctx.strokeStyle = lg;
   ctx.lineWidth = 2.5;
   ctx.lineJoin = "round";
-  ctx.shadowColor = rose(0.6);
+  ctx.shadowColor = "transparent";
   ctx.shadowBlur = 10;
   ctx.beginPath();
   let started = false;
@@ -257,14 +257,14 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
     const ty = yOfP(v, p.p);
     const r = 16 - k;
     const gr = ctx.createRadialGradient(tx, ty, 0, tx, ty, r);
-    gr.addColorStop(0, rose(0.22 * (1 - k / 14)));
+    gr.addColorStop(0, rose(0.1 * (1 - k / 14)));
     gr.addColorStop(1, rose(0));
     ctx.fillStyle = gr;
     ctx.fillRect(tx - r, ty - r, r * 2, r * 2);
   }
-  ctx.shadowColor = "#fff";
+  ctx.shadowColor = "transparent";
   ctx.shadowBlur = 14;
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = "#f03a17";
   ctx.beginPath();
   ctx.arc(hx, hy, 6, 0, Math.PI * 2);
   ctx.fill();
@@ -274,39 +274,39 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
 
   // price axis
   ctx.textAlign = "right";
-  ctx.font = "600 15px DM Sans";
+  ctx.font = "13px Geist Mono";
   const digits = step < 1 ? 2 : 0;
   for (let r = r0; r <= r1; r++) {
     const y = yOfP(v, r * step);
     if (Math.abs(y - hy) < 18) continue;
-    ctx.fillStyle = rose(0.95);
+    ctx.fillStyle = wine(0.5);
     ctx.fillText("$" + (r * step).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }), W - 20, y + 5);
   }
   const label = "$" + price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const lw = ctx.measureText(label).width + 26;
   roundRect(ctx, W - 8 - lw, hy - 17, lw, 34, 17);
-  ctx.fillStyle = "#e384b3";
-  ctx.shadowColor = rose(0.7);
+  ctx.fillStyle = "#f03a17";
+  ctx.shadowColor = "transparent";
   ctx.shadowBlur = 16;
   ctx.fill();
   ctx.shadowBlur = 0;
-  ctx.fillStyle = "#2c1520";
+  ctx.fillStyle = "#ffffff";
   ctx.fillText(label, W - 21, hy + 5);
 
   // time axis
   ctx.textAlign = "center";
-  ctx.font = "500 14px DM Sans";
+  ctx.font = "12px Geist Mono";
   for (let c = c0; c <= c1; c++) {
     if (c % 2) continue;
     const x = xOfT(v, c * COL_SEC);
-    ctx.fillStyle = "rgba(38,17,27,.85)";
+    ctx.fillStyle = "rgba(255,255,255,.9)";
     ctx.fillRect(x - 46, H - 47, 92, 22);
-    ctx.fillStyle = rose(0.9);
+    ctx.fillStyle = wine(0.5);
     ctx.fillText(timeLabel(c * COL_SEC), x, H - 31);
   }
 }
 
-const LIME = "#eef25a";
+const LIME = "#f03a17"; // my wins
 const FX_LIFE = 1.8;
 
 /** Wobbly blob burst + rays + sparks + floating "+$X". Removes finished effects in place. */
@@ -321,7 +321,7 @@ function drawFx(ctx: CanvasRenderingContext2D, v: View, fx: Fx[]) {
     }
     const x = xOfT(v, f.t);
     const y = yOfP(v, f.p);
-    const color = f.mine ? LIME : "#e384b3";
+    const color = f.mine ? LIME : "#9b9b95";
     const scale = f.mine ? (f.big ? 1.35 : 1) : 0.6;
     const k = Math.min(1, age / 0.45);
     const ease = 1 - (1 - k) ** 3;
@@ -369,7 +369,7 @@ function drawFx(ctx: CanvasRenderingContext2D, v: View, fx: Fx[]) {
     }
 
     // sparks
-    const sparkColors = [color, "#ffffff", "#8ab4ff", "#e384b3"];
+    const sparkColors = [color, "#111111", color, "#9b9b95"];
     for (let s = 0; s < 14; s++) {
       const th = s * 2.399 + f.seed;
       const sp = (60 + ((s * 37) % 50)) * scale;
@@ -383,11 +383,11 @@ function drawFx(ctx: CanvasRenderingContext2D, v: View, fx: Fx[]) {
     const ta = age < 1.1 ? 1 : Math.max(0, 1 - (age - 1.1) / 0.5);
     const rise = -14 - ease * 22;
     ctx.globalAlpha = ta * (f.mine ? 1 : 0.7);
-    ctx.font = `800 ${Math.round((f.mine ? 22 : 15) * (f.big ? 1.2 : 1))}px DM Sans`;
+    ctx.font = `800 ${Math.round((f.mine ? 22 : 15) * (f.big ? 1.2 : 1))}px Inter Tight`;
     ctx.textAlign = "center";
     ctx.lineJoin = "round";
     ctx.lineWidth = 4;
-    ctx.strokeStyle = "#2a1408";
+    ctx.strokeStyle = "#ffffff";
     const label = `+$${f.amount.toFixed(2)}`;
     ctx.strokeText(label, 0, rise - R0(scale));
     ctx.fillStyle = color;
