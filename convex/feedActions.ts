@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action, internalAction, type ActionCtx } from "./_generated/server";
 import { fetchPools, fetchTrades, searchPools, trendingPools, type PoolMeta } from "./lib/coingecko";
@@ -126,13 +126,13 @@ export const search = action({
 export const addPool = action({
   args: { pool: v.string() },
   handler: async (ctx, { pool }): Promise<Listed> => {
-    if (!BASE58.test(pool)) throw new Error("Invalid pool address");
+    if (!BASE58.test(pool)) throw new ConvexError("Invalid pool address");
     const existing = await ctx.runQuery(internal.feed.getPool, { pool });
     if (existing) return { pool, symbol: existing.symbol, step: existing.step };
     const [meta] = await fetchPools([pool]);
-    if (!meta) throw new Error("Pool not found on CoinGecko");
+    if (!meta) throw new ConvexError("Pool not found on CoinGecko");
     if (!listable(meta)) {
-      throw new Error(`Needs $${MIN_LIQUIDITY_USD / 1000}k+ liquidity and ${MIN_TXNS_24H}+ swaps/24h to list`);
+      throw new ConvexError(`Needs $${MIN_LIQUIDITY_USD / 1000}k+ liquidity and ${MIN_TXNS_24H}+ swaps/24h to list`);
     }
     return await register(ctx, meta, "long-tail", false);
   },

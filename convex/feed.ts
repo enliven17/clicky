@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 
@@ -70,7 +70,7 @@ export const windowTicks = internalQuery({
 
 async function wake(ctx: MutationCtx, pool: string, untilMs: number) {
   const p = await poolDoc(ctx, pool);
-  if (!p) throw new Error("Unknown market");
+  if (!p) throw new ConvexError("Unknown market");
   const now = Date.now();
   const needsSeed = now - p.seededAt > SEED_EVERY_MS && p.coverageFrom === 0;
   await ctx.db.patch(p._id, {
