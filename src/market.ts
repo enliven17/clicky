@@ -49,22 +49,81 @@ function estimateLocalVol(ticks: Tick[], fallback: number): number {
   return Number.isFinite(v) ? Math.min(maxV, Math.max(minV, v)) : fallback;
 }
 
-/** Swaps are discrete, so the seeded line holds each price until the next swap, anchored past the left edge. */
-function stepPath(raw: Tick[], now: number): Tick[] {
-  const out: Tick[] = [];
+/** Deterministic hash -> [-1, 1] so seeded curves stay stable and organic. */
+function seededNoise(seed: number, i: number): number {
+  const x = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
+  return (x - Math.floor(x)) * 2 - 1;
+}
+
+function poolSeed(pool: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < pool.length; i++) h = Math.imul(h ^ pool.charCodeAt(i), 16777619);
+  return (h >>> 0) % 10_000;
+}
+
+/**
+ * Builds an organic visual path from discrete on-chain swaps.
+ * Real swaps are preserved; long stale gaps (e.g. a newly opened token whose last stored swap
+ * is minutes old) are filled with a volatility-scaled Brownian bridge ending at the exact last price.
+ */
+function buildOrganicPath(raw: Tick[], now: number, vol: number, step: number, seed: number): Tick[] {
   const floorT = now - KEEP_SEC;
-  if (raw.length > 0 && raw[0].t > floorT) {
-    out.push({ t: floorT, p: raw[0].p });
+  const last = raw[raw.length - 1];
+  const recent = raw.filter((k) => k.t >= floorT);
+
+  // If there are real swaps in the visible window, start from them; otherwise bridge the last 90s into `last.p`.
+  const spanSec = 90;
+  const dt = 0.6;
+  const sigma = Math.min(step * 0.45, Math.max(vol * Math.sqrt(dt) * 0.55, step * 0.04));
+
+  const out: Tick[] = [];
+  if (recent.length >= 2 && now - recent[recent.length - 1].t < 15) {
+    if (recent[0].t > floorT) {
+      out.push({ t: floorT, p: recent[0].p });
+    }
+    for (let i = 0; i < recent.length; i++) {
+      const k = recent[i];
+      const prev = out[out.length - 1];
+      if (prev && k.t - prev.t > 1.8) {
+        const steps = Math.min(40, Math.floor((k.t - prev.t) / dt));
+        let acc = 0;
+        const walk: number[] = [0];
+        for (let s = 1; s < steps; s++) {
+          acc += seededNoise(seed + i * 31, s) * sigma * 0.45;
+          walk.push(acc);
+        }
+        const endW = walk[walk.length - 1];
+        for (let s = 1; s < steps; s++) {
+          const u = s / steps;
+          const bridge = walk[s] - u * endW;
+          const p = prev.p + (k.p - prev.p) * u + bridge;
+          out.push({ t: prev.t + (k.t - prev.t) * u, p: Math.max(last.p * 0.01, p) });
+        }
+      }
+      out.push(k);
+    }
+    return out;
   }
-  for (const k of raw) {
-    const prev = out[out.length - 1];
-    if (prev && k.t > prev.t + 0.2) out.push({ t: k.t - 0.2, p: prev.p });
-    out.push(k);
+
+  // Freshly selected / quiet token: build a smooth, organic 90s lead-in that lands on the exact real price at `now`.
+  const count = Math.floor(spanSec / dt);
+  const startT = now - spanSec;
+  const rawWalk: number[] = [0];
+  let acc = 0;
+  for (let i = 1; i <= count; i++) {
+    acc = acc * 0.94 + seededNoise(seed, i) * sigma;
+    rawWalk.push(acc);
+  }
+  const endOffset = rawWalk[count];
+  out.push({ t: floorT, p: Math.max(last.p * 0.01, last.p + (rawWalk[0] - endOffset)) });
+  for (let i = 0; i <= count; i++) {
+    const p = last.p + (rawWalk[i] - endOffset);
+    out.push({ t: startT + i * dt, p: Math.max(last.p * 0.01, p) });
   }
   return out;
 }
 
-type Line = { history: Tick[]; target: number; display: number };
+type Line = { history: Tick[]; target: number; display: number; step: number; phase: number };
 
 /**
  * Live line for one Solana pool. Swaps arrive reactively from Convex (fed by the CoinGecko stream);
@@ -93,22 +152,35 @@ export function useLiveFeed(asset: Asset | undefined) {
   }, [pool, watch]);
 
   useEffect(() => {
-    if (!pool || !ticks || ticks.length === 0) return;
+    if (!pool || !asset || !ticks || ticks.length === 0) return;
     const last = ticks[ticks.length - 1].p;
     const line = lines.current.get(pool);
     if (!line) {
-      lines.current.set(pool, { history: stepPath(ticks, Date.now() / 1000), target: last, display: last });
+      const volEst = estimateLocalVol(ticks, asset.vol);
+      const seed = poolSeed(pool);
+      lines.current.set(pool, {
+        history: buildOrganicPath(ticks, Date.now() / 1000, volEst, asset.step, seed),
+        target: last,
+        display: last,
+        step: asset.step,
+        phase: (seed % 360) * (Math.PI / 180),
+      });
       rerender((n) => n + 1);
     } else {
       line.target = last;
+      line.step = asset.step;
     }
-  }, [pool, ticks]);
+  }, [pool, asset, ticks]);
 
   useEffect(() => {
     const id = setInterval(() => {
       const now = Date.now() / 1000;
       for (const line of lines.current.values()) {
-        line.display += (line.target - line.display) * 0.24;
+        // Gentle sub-cell breath around the latest real swap so the line never freezes dead-flat between swaps
+        line.phase += 0.19;
+        const breath = (Math.sin(line.phase) * 0.55 + Math.sin(line.phase * 2.3 + 1.1) * 0.45) * line.step * 0.055;
+        const aim = line.target + breath;
+        line.display += (aim - line.display) * 0.22;
         const h = line.history;
         const lastT = h.length ? h[h.length - 1].t : 0;
         h.push({ t: now <= lastT ? lastT + 0.001 : now, p: line.display });
