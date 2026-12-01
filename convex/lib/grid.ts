@@ -7,8 +7,9 @@ const HOUSE = 0.8;
 
 export type Tick = { t: number; p: number };
 
+/** Matches the client: the swap stream lags the chain by ~5s, so bets start one full window past that. */
 export function firstBettableCol(nowSec: number): number {
-  return Math.floor(nowSec / COL_SEC) + 2;
+  return Math.floor(nowSec / COL_SEC) + 3;
 }
 
 const erf = (x: number) => {

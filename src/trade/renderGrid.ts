@@ -1,12 +1,12 @@
 import { COL_SEC, cellHash, multiplier, touched, type Tick } from "../grid";
-import type { Asset } from "../data";
+import { fmtPrice, stepDigits, type Asset } from "../data";
 
 export const CELL = 97; // default cell size in px; the view zooms it
 export const MIN_CELL = 44;
 export const MAX_CELL = 180;
 
 export type Bet = {
-  id: number;
+  id: string;
   asset: string;
   col: number;
   row: number;
@@ -34,7 +34,8 @@ export const yOfP = (v: View, p: number) => v.H / 2 - ((p - v.center) / v.asset.
 export const tOfX = (v: View, x: number) => v.now + ((x - v.nowX) / v.cell) * COL_SEC;
 export const pOfY = (v: View, y: number) => v.center + ((v.H / 2 - y) / v.cell) * v.asset.step;
 
-export const firstBettableCol = (now: number) => Math.floor(now / COL_SEC) + 2;
+// the swap stream runs ~5s behind the chain, so the first bettable column sits a full window past that
+export const firstBettableCol = (now: number) => Math.floor(now / COL_SEC) + 3;
 
 export function cellAt(v: View, x: number, y: number) {
   return { col: Math.floor(tOfX(v, x) / COL_SEC), row: Math.floor(pOfY(v, y) / v.asset.step) };
@@ -133,7 +134,7 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   if (crowd) {
     for (let c = c0; c <= c1; c++) {
       for (let r = priceRow - 5; r <= priceRow + 5; r++) {
-        const h = cellHash(c, r + Math.round(asset.start));
+        const h = cellHash(c, r);
         if (h > 0.09) continue;
         const { x, y, w, h: hh } = cellRect(v, c, r);
         const t0 = c * COL_SEC;
@@ -281,14 +282,14 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
   // price axis
   ctx.textAlign = "right";
   ctx.font = "13px Geist Mono";
-  const digits = step < 1 ? 2 : 0;
+  const digits = stepDigits(step);
   for (let r = r0; r <= r1; r++) {
     const y = yOfP(v, r * step);
     if (Math.abs(y - hy) < 18) continue;
     ctx.fillStyle = wine(0.5);
     ctx.fillText("$" + (r * step).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }), W - 20, y + 5);
   }
-  const label = "$" + price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const label = fmtPrice(price);
   const lw = ctx.measureText(label).width + 26;
   roundRect(ctx, W - 8 - lw, hy - 17, lw, 34, 17);
   ctx.fillStyle = "#ff5a1f";

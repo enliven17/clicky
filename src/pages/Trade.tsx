@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
 import { api } from "../../convex/_generated/api";
-import { ASSETS, STAKES, fmtUsd, userFromAddress, type AssetId } from "../data";
+import { STAKES, fmtPrice, fmtUsd, userFromAddress } from "../data";
 import { COL_SEC, multiplier } from "../grid";
-import { usePriceFeeds } from "../price";
-import { getAddresses } from "../chain/config";
-import { placeBetWithSession } from "../chain/session";
+import { useAssets, useLiveFeed } from "../market";
+import { getOrCreateSessionKey, placeBetWithSession } from "../chain/session";
 import { useWallet } from "../chain/wallet";
 import { optimisticBalanceDelta, useVaultState } from "../store";
 import { CELL, MAX_CELL, MIN_CELL, cellAt, draw, firstBettableCol, type Bet, type Fx, type View } from "../trade/renderGrid";
@@ -13,12 +13,25 @@ import { play, setIntensity, unlockAudio } from "../audio";
 import { AssetIcon, Avatar } from "../components/Avatar";
 import AddFunds from "../components/AddFunds";
 import { ChipsIcon, Chevron } from "../components/icons";
+import AssetMenu from "../trade/AssetMenu";
 import "../trade/trade.css";
+
+const LAST_MARKET = "clicky.market";
+const errText = (err: unknown) =>
+  err instanceof ConvexError ? String(err.data) : (err as Error)?.message?.split("\n")[0]?.slice(0, 140) || "Bet failed";
+
+function savedMarket() {
+  try {
+    return localStorage.getItem(LAST_MARKET);
+  } catch {
+    return null;
+  }
+}
 
 type Menu = "asset" | "stake" | "online" | null;
 
 export default function Trade() {
-  const { feeds, prices, vols, status: feedStatus, source: feedSource } = usePriceFeeds(ASSETS);
+  const assets = useAssets() ?? [];
   const wallet = useWallet();
   const vault = useVaultState();
   const requestQuote = useAction(api.quote.requestQuote);
@@ -26,11 +39,11 @@ export default function Trade() {
 
   const playerBets = useQuery(
     api.bets.getPlayerBets,
-    wallet.address ? { player: wallet.address.toLowerCase() } : "skip",
+    wallet.address ? { player: wallet.address } : "skip",
   );
   const recentBets = useQuery(api.bets.getRecentBets);
 
-  const [assetId, setAssetId] = useState<AssetId>("ETH");
+  const [assetId, setAssetId] = useState<string>(() => savedMarket() ?? "");
   const [stake, setStake] = useState(5);
   const [menu, setMenu] = useState<Menu>(null);
   const [fundsTab, setFundsTab] = useState<"Deposit" | "Withdraw" | "1-Click" | null>(null);
@@ -40,7 +53,7 @@ export default function Trade() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const localPending = useRef<Bet[]>([]);
   const betsRef = useRef<Bet[]>([]);
-  const settledSeen = useRef(new Set<number>());
+  const settledSeen = useRef(new Set<string>());
   const fx = useRef<Fx[]>([]);
   const crowdHits = useRef(new Set<string>());
   const hover = useRef<{ col: number; row: number } | null>(null);
@@ -54,7 +67,20 @@ export default function Trade() {
   const pinchDist = useRef<number | null>(null);
   const didPinch = useRef(false);
 
-  const asset = ASSETS.find((a) => a.id === assetId)!;
+  const asset = assets.find((a) => a.id === assetId) ?? assets[0];
+  const feed = useLiveFeed(asset);
+  const liveRef = useRef({ asset, feed });
+  liveRef.current = { asset, feed };
+
+  const selectMarket = (pool: string) => {
+    setAssetId(pool);
+    setMenu(null);
+    try {
+      localStorage.setItem(LAST_MARKET, pool);
+    } catch {
+      /* storage blocked: the pick lasts this session only */
+    }
+  };
 
   // Sync Convex on-chain bets into canvas bet list + trigger win FX & balance refresh on settlement
   useEffect(() => {
@@ -66,8 +92,8 @@ export default function Trade() {
       const status: Bet["status"] = b.status === "won" ? "won" : b.status === "lost" || b.status === "refunded" ? "lost" : "open";
       const mult = b.multiplierBps / 10_000;
       mapped.push({
-        id: b.betId,
-        asset: b.assetId,
+        id: b.bet,
+        asset: b.pool,
         col: b.col,
         row: b.row,
         amount: b.stake,
@@ -76,15 +102,15 @@ export default function Trade() {
         resolvedAt: b.settledAt ? performance.now() - Math.max(0, Date.now() - b.settledAt) : undefined,
       });
 
-      if (status !== "open" && !settledSeen.current.has(b.betId)) {
-        settledSeen.current.add(b.betId);
+      if (status !== "open" && !settledSeen.current.has(b.bet)) {
+        settledSeen.current.add(b.bet);
         // Only trigger audio/FX for freshly settled bets (within last 15s)
         if (b.settledAt && Date.now() - b.settledAt < 15_000) {
           anyNewSettlement = true;
           if (status === "won") {
-            const a2 = ASSETS.find((x) => x.id === b.assetId);
+            const a2 = liveRef.current.asset;
             const big = mult >= 5;
-            if (a2 && b.assetId === live.current.assetId) {
+            if (a2 && b.pool === a2.id) {
               fx.current.push({
                 t: (b.col + 0.5) * COL_SEC,
                 p: (b.row + 0.5) * a2.step,
@@ -149,11 +175,11 @@ export default function Trade() {
     let lastAsset = "";
 
     const frame = () => {
-      const { assetId, stake, crowd } = live.current;
-      const a = ASSETS.find((x) => x.id === assetId)!;
-      const history = feeds[a.id];
+      const { stake, crowd } = live.current;
+      const { asset: a, feed: f } = liveRef.current;
+      const history = f.history;
       const latest = history[history.length - 1];
-      if (!latest) {
+      if (!a || !latest) {
         raf = requestAnimationFrame(frame);
         return;
       }
@@ -166,16 +192,16 @@ export default function Trade() {
         el.width = W * dpr;
         el.height = H * dpr;
       }
-      if (lastAsset !== assetId || center === 0) {
+      if (lastAsset !== a.id || center === 0) {
         center = price;
-        lastAsset = assetId;
+        lastAsset = a.id;
       }
       center += (price - center) * 0.04;
 
       const openNow = betsRef.current.filter((b) => b.status === "open").length;
       setIntensity(openNow >= 4 ? 2 : openNow > 0 ? 1 : 0);
 
-      const dynAsset = { ...a, vol: vols[a.id] ?? a.vol };
+      const dynAsset = { ...a, vol: f.vol || a.vol };
       const v: View = { W, H, now, center, nowX: Math.round(W * (W < 640 ? 0.28 : 0.39)), asset: dynAsset, cell: cell.current };
       view.current = v;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -200,7 +226,7 @@ export default function Trade() {
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [feeds, vols]);
+  }, []);
 
   // Desktop wheel / trackpad pinch zoom
   useEffect(() => {
@@ -285,17 +311,13 @@ export default function Trade() {
     const v = view.current;
     if (!c || !v || c.col < firstBettableCol(v.now)) return;
 
-    if (feedStatus !== "live") {
+    if (!asset || feed.status !== "live") {
       play("decline");
-      return setToast("Waiting for live price stream…");
+      return setToast("Waiting for live swaps…");
     }
     if (!wallet.address) {
       play("slideOn");
       return void wallet.openWalletModal();
-    }
-    if (!wallet.isArc || !getAddresses().tapVault) {
-      play("decline");
-      return setFundsTab("Deposit");
     }
     if (vault.vaultBalance < stake) {
       play("decline");
@@ -306,16 +328,14 @@ export default function Trade() {
       return setFundsTab("1-Click");
     }
 
-    const latest = feeds[assetId][feeds[assetId].length - 1];
-    if (!latest) return;
     const lo = c.row * asset.step;
-    const estMult = multiplier(latest.p, lo, lo + asset.step, c.col * COL_SEC - v.now, vols[assetId] ?? asset.vol);
+    const estMult = multiplier(feed.price, lo, lo + asset.step, c.col * COL_SEC - v.now, feed.vol || asset.vol);
 
-    // Optimistic UI feedback for instant 1-click feel
-    const tempId = -Date.now() - Math.random();
+    // optimistic cell so the tap feels instant while the quote and transaction land
+    const tempId = `pending-${Date.now()}-${Math.random()}`;
     const pendingBet: Bet = {
       id: tempId,
-      asset: assetId,
+      asset: asset.id,
       col: c.col,
       row: c.row,
       amount: stake,
@@ -328,23 +348,25 @@ export default function Trade() {
     play("bet");
 
     try {
-      const signed = await requestQuote({
-        player: wallet.address,
-        assetId,
+      const owner = wallet.address;
+      const quote = await requestQuote({
+        owner,
+        authority: getOrCreateSessionKey(owner).publicKey.toBase58(),
+        pool: asset.id,
         col: c.col,
         row: c.row,
         stakeUsdc: stake,
       });
-      pendingBet.mult = signed.multiplier;
-      const txHash = await placeBetWithSession(wallet.address, signed.quote, signed.signature as `0x${string}`);
-      await registerBet({ txHash, col: c.col, row: c.row });
+      pendingBet.mult = quote.multiplier;
+      const signature = await placeBetWithSession(owner, quote.tx);
+      await registerBet({ bet: quote.bet, signature });
       void vault.refresh();
     } catch (err) {
       localPending.current = localPending.current.filter((b) => b.id !== tempId);
       betsRef.current = betsRef.current.filter((b) => b.id !== tempId);
       optimisticBalanceDelta(stake);
       play("decline");
-      setToast((err as Error)?.message?.slice(0, 120) || "On-chain bet failed");
+      setToast(errText(err));
     }
   };
 
@@ -375,32 +397,15 @@ export default function Trade() {
 
       {/* asset picker */}
       <div className="trade-tl">
-        <button className="pill" aria-label={`Select asset, current asset ${assetId}`} onClick={() => toggleMenu("asset")}>
-          <AssetIcon asset={asset} size={22} />
-          <span>{assetId}</span>
-          <span>{fmtUsd(prices[assetId])}</span>
-          <Chevron size={10} up={menu === "asset"} />
-        </button>
-        {menu === "asset" && (
-          <div className="popover asset-menu" role="dialog">
-            {ASSETS.map((a) => (
-              <button
-                key={a.id}
-                className={`asset-row${a.id === assetId ? " active" : ""}`}
-                onClick={() => (setAssetId(a.id), setMenu(null), play("select"))}
-              >
-                <AssetIcon asset={a} size={32} />
-                <span className="asset-meta">
-                  <b>{a.id}</b>
-                  <span>{fmtUsd(prices[a.id])}</span>
-                </span>
-                <span className="label muted" style={{ fontSize: 10 }}>
-                  {a.pair}
-                </span>
-              </button>
-            ))}
-          </div>
+        {asset && (
+          <button className="pill" aria-label={`Select market, current ${asset.symbol}`} onClick={() => toggleMenu("asset")}>
+            <AssetIcon asset={asset} size={22} />
+            <span>{asset.symbol}</span>
+            <span>{fmtPrice(feed.price)}</span>
+            <Chevron size={10} up={menu === "asset"} />
+          </button>
         )}
+        {menu === "asset" && <AssetMenu assets={assets} current={asset?.id ?? ""} onSelect={selectMarket} />}
       </div>
 
       {/* active traders */}
@@ -430,7 +435,7 @@ export default function Trade() {
               </p>
             ) : (
               activeTraders.map((u) => {
-                const isMe = wallet.address && u.address === wallet.address.toLowerCase();
+                const isMe = wallet.address && u.address === wallet.address;
                 return (
                   <div key={u.handle} className="trader">
                     <Avatar user={u} size={32} />
@@ -462,7 +467,7 @@ export default function Trade() {
         <dl className="stats" aria-label="Market status">
           <dt>Feed</dt>
           <dd>
-            <b className="live">{feedStatus === "live" ? feedSource : "Reconnecting"}</b>
+            <b className="live">{feed.status === "live" ? "CoinGecko" : "Connecting"}</b>
           </dd>
           <dt>Window</dt>
           <dd>
@@ -481,7 +486,7 @@ export default function Trade() {
         </dl>
         <button
           className="wallet-tile"
-          aria-label="Arc Wallet"
+          aria-label="Solana wallet"
           onClick={() => {
             play("slideOn");
             if (!wallet.address) {
@@ -491,7 +496,7 @@ export default function Trade() {
             }
           }}
         >
-          <span className="label">{wallet.address ? (vault.session.active ? "1-Click Ready" : "Enable 1-Click") : "Arc Testnet"}</span>
+          <span className="label">{wallet.address ? (vault.session.active ? "1-Click Ready" : "Enable 1-Click") : "Solana devnet"}</span>
           <b>{wallet.address ? fmtUsd(vault.vaultBalance) : "Connect"}</b>
           <span className="label">{wallet.address ? "Deposit / Session +" : "Wallet +"}</span>
         </button>
