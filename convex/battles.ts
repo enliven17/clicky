@@ -59,9 +59,8 @@ export const addEntrant = internalMutation({
       .withIndex("by_battleId", (q) => q.eq("battleId", battleId))
       .unique();
     if (!b) return;
-    const addr = player.toLowerCase();
-    if (b.entrants.includes(addr)) return;
-    const entrants = [...b.entrants, addr];
+    if (b.entrants.includes(player)) return;
+    const entrants = [...b.entrants, player];
     await ctx.db.patch(b._id, {
       entrants,
       playerCount: entrants.length,
@@ -83,7 +82,28 @@ export const markBattleSettled = internalMutation({
     if (!b) return;
     await ctx.db.patch(b._id, {
       status: "settled",
-      winner: winner.toLowerCase(),
+      winner,
     });
+  },
+});
+
+export const markBattleCancelled = internalMutation({
+  args: { battleId: v.number() },
+  handler: async (ctx, { battleId }) => {
+    const b = await ctx.db
+      .query("battles")
+      .withIndex("by_battleId", (q) => q.eq("battleId", battleId))
+      .unique();
+    if (b && b.status === "open") await ctx.db.patch(b._id, { status: "cancelled" });
+  },
+});
+
+/** Battles that have not started yet, for the round scheduler. */
+export const upcomingBattles = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now() / 1000;
+    const recent = await ctx.db.query("battles").withIndex("by_battleId").order("desc").take(20);
+    return recent.filter((b) => b.status === "open" && b.startTime > now);
   },
 });
