@@ -17,6 +17,7 @@ const HANDOFF_WAIT_MS = 20_000;
 /** Seconds after subscribing before swaps count for settlement (backlog replay finishes well within this). */
 export const WARMUP_SEC = 90;
 
+/** `pool` is the market id (token mint) the swap is filed under. */
 type Trade = { pool: string; t: number; p: number; p18: string; tx: string };
 
 /** CoinGecko OnchainTrade (G2) frame: pa = pool address, pu = base token USD price, t = block time ms. */
@@ -39,8 +40,12 @@ export const run = internalAction({
 
     const ws = new WebSocket(`${URL}?x_cg_pro_api_key=${encodeURIComponent(key)}`);
     const buffer: Trade[] = [];
-    const subscribed = new Set<string>();
-    const pending = new Set<string>();
+    // markets are tokens; each streams through several pools, and counts as covered once all are subscribed
+    const marketOf = new Map<string, string>();
+    const membersOf = new Map<string, string[]>();
+    const waiting = new Map<string, Set<string>>();
+    const confirmed = new Set<string>();
+    const live = new Set<string>();
     const covered: Array<{ pool: string; from: number }> = [];
     const dropped: string[] = [];
     let ready = false;
@@ -54,6 +59,26 @@ export const run = internalAction({
           data: JSON.stringify({ "network_id:pool_addresses": pools.map((p) => `solana:${p}`), action }),
         }),
       );
+
+    const subscribe = (targets: Array<{ market: string; members: string[] }>) => {
+      const pools = targets.flatMap(({ market, members }) => {
+        membersOf.set(market, members);
+        members.forEach((p) => marketOf.set(p, market));
+        waiting.set(market, new Set(members));
+        return members;
+      });
+      if (pools.length) send(pools, "set_pools");
+    };
+
+    const unsubscribe = (market: string) => {
+      const members = membersOf.get(market) ?? [];
+      members.forEach((p) => (confirmed.delete(p), marketOf.delete(p)));
+      membersOf.delete(market);
+      waiting.delete(market);
+      live.delete(market);
+      dropped.push(market);
+      if (members.length) send(members, "unset_pools");
+    };
 
     ws.on("open", () => ws.send(JSON.stringify({ command: "subscribe", identifier: CHANNEL })));
     ws.on("close", () => (closed = true));
@@ -72,14 +97,21 @@ export const run = internalAction({
         ready = true;
       } else if (m.c === "G2") {
         const g = m as unknown as G2;
-        if (g.n !== "solana" || !(g.pu > 0) || !subscribed.has(g.pa)) return;
-        buffer.push({ pool: g.pa, t: g.t / 1000, p: g.pu, p18: to18(g.pu).toString(), tx: g.tx });
+        const market = marketOf.get(g.pa);
+        if (g.n !== "solana" || !(g.pu > 0) || !market || !confirmed.has(g.pa)) return;
+        buffer.push({ pool: market, t: g.t / 1000, p: g.pu, p18: to18(g.pu).toString(), tx: g.tx });
       } else if (m.code === 2000 && typeof m.message === "string") {
         const pool = /Subscription is successful for solana:(\w+)/.exec(m.message)?.[1];
-        if (pool && pending.delete(pool)) {
-          subscribed.add(pool);
+        const market = pool && marketOf.get(pool);
+        const left = market ? waiting.get(market) : undefined;
+        if (!pool || !market || !left) return;
+        confirmed.add(pool);
+        left.delete(pool);
+        if (left.size === 0) {
+          waiting.delete(market);
+          live.add(market);
           // a new subscription replays ~1 min of backlog first; trust it for settlement only after warm-up
-          covered.push({ pool, from: Math.ceil(Date.now() / 1000) + WARMUP_SEC });
+          covered.push({ pool: market, from: Math.ceil(Date.now() / 1000) + WARMUP_SEC });
         }
       }
     });
@@ -93,11 +125,8 @@ export const run = internalAction({
         const { targets } = await ctx.runQuery(internal.feed.streamTargets, {});
         const waitUntil = Date.now() + HANDOFF_WAIT_MS;
         while (!ready && !closed && Date.now() < waitUntil) await new Promise((r) => setTimeout(r, 100));
-        if (targets.length) {
-          targets.forEach((p) => pending.add(p));
-          send(targets, "set_pools");
-        }
-        while (pending.size > 0 && !closed && Date.now() < waitUntil) await new Promise((r) => setTimeout(r, 100));
+        subscribe(targets);
+        while (waiting.size > 0 && !closed && Date.now() < waitUntil) await new Promise((r) => setTimeout(r, 100));
         if (closed || !(await ctx.runMutation(internal.feed.completeHandoff, { runId }))) return;
       }
       while (!closed && Date.now() < deadline) {
@@ -109,28 +138,19 @@ export const run = internalAction({
         const res = await ctx.runMutation(internal.feed.ingestStream, {
           runId,
           trades: buffer.splice(0),
-          alive: [...subscribed],
+          alive: [...live],
           covered: covered.splice(0),
           dropped: dropped.splice(0),
         });
         if (res.stop) break;
         if (!ready) continue;
 
-        const want = new Set(res.targets);
+        const want = new Map(res.targets.map((t) => [t.market, t.members]));
         if (want.size > 0) lastBusy = Date.now();
         else if (Date.now() - lastBusy > IDLE_MS) break;
 
-        const add = [...want].filter((p) => !subscribed.has(p) && !pending.has(p));
-        const remove = [...subscribed].filter((p) => !want.has(p));
-        if (add.length) {
-          add.forEach((p) => pending.add(p));
-          send(add, "set_pools");
-        }
-        if (remove.length) {
-          remove.forEach((p) => subscribed.delete(p));
-          dropped.push(...remove);
-          send(remove, "unset_pools");
-        }
+        subscribe(res.targets.filter((t) => !membersOf.has(t.market)));
+        [...membersOf.keys()].filter((mk) => !want.has(mk)).forEach(unsubscribe);
       }
     } finally {
       ws.close();
