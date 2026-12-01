@@ -366,18 +366,30 @@ impl T {
     }
 
     fn create_battle(&mut self, fee: u64, start: i64, end: i64, max_players: u16, rake_bps: u16) -> (TxResult, Pubkey) {
+        let admin = self.admin.insecure_clone();
+        self.create_battle_as(&admin, fee, start, end, max_players, rake_bps)
+    }
+
+    fn create_battle_as(
+        &mut self,
+        signer: &Keypair,
+        fee: u64,
+        start: i64,
+        end: i64,
+        max_players: u16,
+        rake_bps: u16,
+    ) -> (TxResult, Pubkey) {
         let battle = battle_pda(self.config().next_battle_id);
         let i = ix(
             acc::CreateBattle {
-                admin: key(&self.admin),
+                admin: key(signer),
                 config: config_pda(),
                 battle,
                 system_program: system_program::ID,
             },
             ixd::CreateBattle { entry_fee: fee, start_time: start, end_time: end, max_players, rake_bps },
         );
-        let admin = self.admin.insecure_clone();
-        (self.send(&[i], &[&admin]), battle)
+        (self.send(&[i], &[signer]), battle)
     }
 
     fn join(&mut self, u: &User, battle: Pubkey) -> TxResult {
@@ -764,4 +776,17 @@ fn battle_refunds() {
     t.refund(&b, stale).unwrap();
     assert_eq!(t.balance(&b), 50 * USDC);
     t.check_invariant();
+}
+
+#[test]
+fn battle_operator_roles() {
+    let mut t = T::new();
+    let now = t.now();
+    let stranger = Keypair::new();
+    t.svm.airdrop(&stranger.pubkey(), 1_000_000_000).unwrap();
+    expect_err(t.create_battle_as(&stranger, USDC, now + 100, now + 400, 2, 500).0, "NotAuthorized");
+    let resolver = t.resolver.insecure_clone();
+    let (res, battle) = t.create_battle_as(&resolver, USDC, now + 100, now + 400, 2, 500);
+    res.unwrap();
+    assert_eq!(battle, battle_pda(1));
 }
