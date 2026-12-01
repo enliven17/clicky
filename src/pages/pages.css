@@ -402,14 +402,14 @@
   position: relative;
   width: 392px;
   min-height: 552px;
-  border-radius: 28px;
+  border-radius: var(--r);
   padding: 22px 20px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  background: linear-gradient(180deg, #2a121e 0%, #180a11 100%);
-  border: 1px solid var(--rose-a48);
-  box-shadow: 0 30px 80px #000a;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 24px 60px rgba(17, 17, 17, 0.16);
 }
 
 .modal-close {
@@ -435,13 +435,13 @@
   text-align: left;
   min-height: 84px;
   padding: 14px 16px;
-  border-radius: 16px;
-  background: #ffffff0a;
+  border-radius: 6px;
+  background: var(--panel-2);
   transition: background 0.15s;
 }
 
 .fund-option:hover {
-  background: #ffffff14;
+  background: var(--bg);
 }
 
 .fund-option b {
@@ -509,8 +509,8 @@
 }
 
 .set-box {
-  border-radius: 14px;
-  background: #ffffff0a;
+  border-radius: 6px;
+  background: var(--panel-2);
   padding: 6px 16px;
 }
 
@@ -536,7 +536,7 @@
   appearance: none;
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--rose-500) var(--v), #ffffff1f var(--v));
+  background: linear-gradient(90deg, var(--red) var(--v), var(--line-2) var(--v));
   cursor: pointer;
 }
 
@@ -546,7 +546,7 @@
   height: 24px;
   border-radius: 999px;
   background: var(--rose-400);
-  box-shadow: 0 0 12px var(--rose-a48);
+
 }
 
 .slider-box input::-moz-range-thumb {
@@ -579,10 +579,10 @@
   height: 64px;
   border-radius: 50%;
   background: var(--rose-500);
-  color: #2c1520;
+  color: #fff;
   font-size: 18px;
   font-weight: 900;
-  box-shadow: 0 0 24px var(--rose-a48);
+
 }
 
 .stepper {
@@ -609,7 +609,7 @@
   width: 48px;
   height: 28px;
   border-radius: 999px;
-  background: #ffffff14;
+  background: var(--line-2);
   position: relative;
   transition: background 0.15s;
 }
@@ -622,13 +622,13 @@
   width: 30px;
   height: 20px;
   border-radius: 999px;
-  background: var(--wine-400);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.2);
   transition: transform 0.15s, background 0.15s;
 }
 
 .toggle.on {
-  background: var(--rose-800);
-  box-shadow: inset 0 0 0 1px var(--rose-600);
+  background: var(--red);
 }
 
 .toggle.on::after {
