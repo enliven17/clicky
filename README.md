@@ -1,4 +1,6 @@
-# Binary
+# One More Tap
+
+*Tap the grid. Ride the line.*
 
 Tap-to-trade price grid. Pick a cell on the live chart; if the price touches that band inside its time window, the bet pays the cell multiplier.
 
@@ -12,6 +14,8 @@ Current state: frontend only. Prices are a simulated feed and the balance is a l
 npm install
 npm run dev
 ```
+
+Brand guidelines: [BRAND.md](BRAND.md).
 
 ## Pages
 
