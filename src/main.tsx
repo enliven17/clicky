@@ -1,4 +1,5 @@
-import { StrictMode, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
+import { unlockAudio } from "./audio";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import "./index.css";
@@ -10,6 +11,11 @@ import Profile from "./pages/Profile";
 
 function Layout() {
   const [collapsed, setCollapsed] = useState(false);
+  // browsers block audio until the first user gesture
+  useEffect(() => {
+    window.addEventListener("pointerdown", unlockAudio, { once: true });
+    return () => window.removeEventListener("pointerdown", unlockAudio);
+  }, []);
   return (
     <div className="app" style={{ "--nav-w": collapsed ? "88px" : "256px" } as React.CSSProperties}>
       <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
