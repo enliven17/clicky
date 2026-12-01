@@ -1,5 +1,11 @@
+node_modules
+dist
+.git
+solana
 contracts
-docs
+scripts
 tests
+brand
+.env.local
 .env*.local
-.env.keys.local
+*.log

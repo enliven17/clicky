@@ -560,24 +560,67 @@ a {
   overflow: hidden;
 }
 
-.app-skel-grid {
+.skel-stage {
   position: absolute;
   inset: 0;
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  grid-template-rows: repeat(6, 1fr);
-  gap: 1px;
-  background: var(--line);
-  opacity: 0.45;
+  overflow: hidden;
 }
 
-.app-skel-grid > span {
-  background: var(--panel);
+.skel-hairlines {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, var(--line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+  background-size: 96px 72px;
+  opacity: 0.65;
+  animation: skel-grid-drift 4.5s linear infinite;
 }
 
-.app-skel-grid > span.lit {
-  background: var(--panel-2);
-  animation: skel-shimmer 1.6s ease-in-out infinite;
+.skel-wave {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.skel-now-line {
+  stroke: var(--line-2);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.skel-hit-cell {
+  fill: var(--red-soft);
+  stroke: var(--red);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: skel-cell-tap 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.skel-price-path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 460;
+  stroke-dashoffset: 460;
+  animation: skel-draw 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.skel-price-ring {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: skel-ping 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.skel-price-dot {
+  fill: var(--red);
 }
 
 .app-skel-tl {
@@ -657,38 +700,95 @@ a {
 .app-skel-status {
   position: absolute;
   left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  bottom: 24px;
+  transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 16px;
-  border-radius: 8px;
+  padding: 9px 14px;
+  border-radius: 6px;
   background: var(--panel);
   border: 1px solid var(--line);
-  box-shadow: 0 12px 32px rgba(17, 17, 17, 0.08);
+  box-shadow: 0 12px 30px rgba(17, 17, 17, 0.08);
+  white-space: nowrap;
 }
 
-.app-skel-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+.skel-mark-loader {
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 4px;
+  background: #0c0c0e;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.skel-mark-loader i {
+  display: block;
+  border-radius: 1px;
+  background: #3a3a40;
+  animation: skel-mark-cell 1.6s ease-in-out infinite;
+}
+
+.skel-mark-loader i:nth-child(2) { animation-delay: 0.1s; }
+.skel-mark-loader i:nth-child(3) { animation-delay: 0.2s; }
+.skel-mark-loader i:nth-child(6) { animation-delay: 0.3s; }
+.skel-mark-loader i:nth-child(9) { animation-delay: 0.4s; }
+.skel-mark-loader i:nth-child(8) { animation-delay: 0.5s; }
+.skel-mark-loader i:nth-child(7) { animation-delay: 0.6s; }
+.skel-mark-loader i:nth-child(4) { animation-delay: 0.7s; }
+
+.skel-mark-loader i.c {
   background: var(--red);
-  animation: splash-breathe 1.2s ease-in-out infinite;
+  animation: skel-mark-core 1.6s ease-in-out infinite;
 }
 
-@keyframes splash-breathe {
-  50% {
-    opacity: 0.35;
-    transform: scale(0.85);
-  }
+@keyframes skel-grid-drift {
+  from { background-position: 0 0; }
+  to { background-position: -96px 0; }
+}
+
+@keyframes skel-draw {
+  0% { stroke-dashoffset: 460; opacity: 0.2; }
+  35%, 80% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0.25; }
+}
+
+@keyframes skel-ping {
+  0%, 30% { opacity: 0; transform: scale(0.4); }
+  55% { opacity: 0.8; transform: scale(1.1); }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+
+@keyframes skel-cell-tap {
+  0%, 40% { opacity: 0.35; transform: scale(0.96); }
+  62% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0.35; transform: scale(0.96); }
+}
+
+@keyframes skel-mark-cell {
+  0%, 100% { background: #3a3a40; }
+  50% { background: #6b6b73; }
+}
+
+@keyframes skel-mark-core {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .skel,
-  .app-skel-grid > span.lit,
-  .app-skel-dot {
+  .skel-hairlines,
+  .skel-hit-cell,
+  .skel-price-path,
+  .skel-price-ring,
+  .skel-mark-loader i {
     animation: none;
+  }
+  .skel-price-path {
+    stroke-dashoffset: 0;
   }
 }
 
@@ -893,5 +993,10 @@ a {
     right: 10px;
     height: 38px;
     width: 68px;
+  }
+
+  .app-skel-status {
+    bottom: 64px;
+    max-width: calc(100% - 20px);
   }
 }

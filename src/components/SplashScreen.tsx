@@ -1,7 +1,5 @@
 import { ClickyMark, ClickyWordmark } from "./Brand";
 
-const LIT_CELLS = new Set([6, 11, 14, 19, 27, 30, 35, 42]);
-
 export default function SplashScreen({ status }: { status: string }) {
   return (
     <div className="app-skel" role="status" aria-live="polite" aria-label={status}>
@@ -25,10 +23,18 @@ export default function SplashScreen({ status }: { status: string }) {
       </aside>
 
       <main className="app-skel-main">
-        <div className="app-skel-grid" aria-hidden>
-          {Array.from({ length: 48 }, (_, i) => (
-            <span key={i} className={LIT_CELLS.has(i) ? "lit" : undefined} />
-          ))}
+        <div className="skel-stage" aria-hidden>
+          <div className="skel-hairlines" />
+          <svg className="skel-wave" viewBox="0 0 800 320" preserveAspectRatio="none">
+            <rect className="skel-hit-cell" x="488" y="88" width="96" height="72" rx="6" />
+            <line className="skel-now-line" x1="360" y1="0" x2="360" y2="320" />
+            <path
+              className="skel-price-path"
+              d="M 0 218 C 60 214, 96 176, 152 184 C 208 192, 240 132, 296 140 C 324 144, 344 128, 360 124"
+            />
+            <circle className="skel-price-ring" cx="360" cy="124" r="12" />
+            <circle className="skel-price-dot" cx="360" cy="124" r="4.5" />
+          </svg>
         </div>
 
         <div className="app-skel-tl" aria-hidden>
@@ -60,8 +66,12 @@ export default function SplashScreen({ status }: { status: string }) {
         </div>
 
         <div className="app-skel-status">
-          <span className="app-skel-dot" aria-hidden />
-          <span className="label muted">{status}</span>
+          <span className="skel-mark-loader" aria-hidden>
+            <i /><i /><i />
+            <i /><i className="c" /><i />
+            <i /><i /><i />
+          </span>
+          <span className="label">{status}</span>
         </div>
       </main>
     </div>
