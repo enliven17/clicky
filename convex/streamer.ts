@@ -15,7 +15,7 @@ const IDLE_MS = 30_000;
 const HANDOFF_LEAD_MS = 45_000; // successor starts this long before the run ends, so coverage never breaks
 const HANDOFF_WAIT_MS = 20_000;
 /** Seconds after subscribing before swaps count for fast stream settlement (REST fallback covers earlier windows). */
-export const WARMUP_SEC = 15;
+export const WARMUP_SEC = 2;
 
 /** `pool` is the market id (token mint) the swap is filed under. */
 type Trade = { pool: string; t: number; p: number; p18: string; tx: string };

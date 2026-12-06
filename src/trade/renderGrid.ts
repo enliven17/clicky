@@ -198,8 +198,15 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
     if (x > W || x + w < 0) continue;
     const age = b.resolvedAt ? (performance.now() - b.resolvedAt) / 1000 : 0;
     if (b.status === "won" && age > 0.35) continue; // replaced by the burst
+    const winStart = b.col * COL_SEC;
+    const winEnd = (b.col + 1) * COL_SEC;
+    const pastWindow = b.status === "open" && v.now > winEnd + 0.5;
+    const localHit = pastWindow && touched(history, winStart, winEnd, b.row * asset.step, (b.row + 1) * asset.step);
+    const localMiss = pastWindow && !localHit;
     ctx.save();
     if (b.status === "lost") ctx.globalAlpha = Math.max(0.12, 1 - age * 1.5);
+    else if (localMiss) ctx.globalAlpha = 0.22;
+    else if (localHit) ctx.globalAlpha = 0.9;
     const pop = b.status === "won" ? 1 + age * 0.5 : 1;
     const cx = x + w / 2;
     const cy = y + h / 2;
@@ -209,12 +216,13 @@ export function draw({ ctx, v, history, bets, hover, stake, crowd, fx, onCrowdHi
     ctx.shadowColor = "transparent";
     ctx.shadowBlur = 22;
     const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
-    g.addColorStop(0, b.status === "lost" ? "#ecece8" : b.status === "won" ? "#111111" : "#ff5a1f");
-    g.addColorStop(1, b.status === "lost" ? "#ecece8" : b.status === "won" ? "#111111" : "#ff5a1f");
+    const fill = b.status === "lost" || localMiss ? "#ecece8" : b.status === "won" || localHit ? "#111111" : "#ff5a1f";
+    g.addColorStop(0, fill);
+    g.addColorStop(1, fill);
     ctx.fillStyle = g;
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = b.status === "lost" ? "#9b9b95" : "#ffffff";
+    ctx.fillStyle = b.status === "lost" || localMiss ? "#9b9b95" : "#ffffff";
     ctx.textAlign = "center";
     ctx.font = `700 ${fs(v, 17)}px Inter Tight`;
     ctx.fillText(`$${b.amount}`, 0, 2);

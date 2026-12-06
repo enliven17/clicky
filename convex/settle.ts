@@ -11,7 +11,7 @@ import { COL_SEC, touched18 } from "./lib/grid";
 import { connection, fromRaw, keypairFromEnv, pubkey } from "./lib/solana";
 
 const STREAM_GRACE_SEC = 5; // swaps reach the stream ~5s after the block
-const REST_DELAY_SEC = 180; // the REST trades feed runs ~2 min behind
+const REST_DELAY_SEC = 45; // fallback REST trades check if stream had a gap
 /** A carried price older than this before coverage could hide swaps missed before the stream connected. */
 const CARRY_LOOKBACK_SEC = 150;
 
@@ -71,11 +71,15 @@ async function decide(ctx: ActionCtx, b: BetAccount): Promise<Outcome> {
   const pool = await ctx.runQuery(internal.feed.getPool, { pool: poolAddr });
   if (!pool) return { unsettleable: "unknown market" };
 
-  // fast path: the live stream covered the whole window without a break
+  // fast path: check live stream ticks first
+  const w = await ctx.runQuery(internal.feed.windowTicks, { pool: poolAddr, t0, t1 });
+  // If any confirmed on-chain swap inside [t0, t1) already touched the band, it is a proven win regardless of warmup
+  if (w.inside.length > 0 && touched18(null, w.inside.map(BigInt), b.priceLo, b.priceHi)) {
+    return { won: true, from: "stream" };
+  }
   const streamCovered =
     pool.coverageFrom > 0 && pool.coverageFrom <= t0 && pool.streamAliveAt >= (t1 + STREAM_GRACE_SEC) * 1000;
   if (streamCovered) {
-    const w = await ctx.runQuery(internal.feed.windowTicks, { pool: poolAddr, t0, t1 });
     if (w.carriedAt !== null && w.carriedAt >= pool.coverageFrom - CARRY_LOOKBACK_SEC) {
       const won = touched18(BigInt(w.carried!), w.inside.map(BigInt), b.priceLo, b.priceHi);
       return { won, from: "stream" };
