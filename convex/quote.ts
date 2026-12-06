@@ -61,8 +61,10 @@ export const requestQuote = action({
 
     const pool = await ctx.runQuery(internal.feed.getPool, { pool: args.pool });
     if (!pool) throw new ConvexError("Unknown market");
-    const live = pool.coverageFrom > 0 && pool.coverageFrom <= nowSec && nowMs - pool.streamAliveAt < 10_000;
-    if (!live) throw new ConvexError("Live swap feed is warming up, try again in a moment");
+    const streamWarm = pool.coverageFrom > 0 && pool.coverageFrom <= nowSec && nowMs - pool.streamAliveAt < 15_000;
+    if (!streamWarm && !(pool.lastPrice > 0)) {
+      throw new ConvexError("Live swap feed is warming up, try again in a moment");
+    }
 
     const conn = connection();
     const info = await conn.getAccountInfo(playerPda(owner));
@@ -79,13 +81,15 @@ export const requestQuote = action({
     // liquidity backs the payout cap, so never quote off stale depth (a pool can be drained after listing)
     // every member pool feeds the price, so the thinnest one bounds the payout cap
     let minLiquidityUsd = pool.minLiquidityUsd;
-    if (nowMs - pool.updatedAt > STATS_MAX_AGE_MS) {
+    let spot = pool.lastPrice;
+    if (!streamWarm || nowMs - pool.updatedAt > STATS_MAX_AGE_MS) {
       const fresh = await fetchPools(pool.members.map((m) => m.pool));
       if (fresh.length !== pool.members.length || !fresh.every(listable)) {
         throw new ConvexError(`${pool.symbol} has a pool below the liquidity floor, trading paused`);
       }
       minLiquidityUsd = Math.min(...fresh.map((f) => f.liquidityUsd));
       const deepest = fresh.reduce((a, b) => (b.liquidityUsd > a.liquidityUsd ? b : a));
+      spot = deepest.price;
       await ctx.runMutation(internal.feed.patchMarketStats, {
         stats: [
           {
@@ -103,7 +107,6 @@ export const requestQuote = action({
 
     const ticks = await ctx.runQuery(api.feed.recentTicks, { pool: pool.pool });
     const vol = estimateVol(ticks.slice(-80), pool.vol);
-    const spot = pool.lastPrice;
     const lo = args.row * pool.step;
     const hi = lo + pool.step;
     const windowStart = args.col * COL_SEC;
