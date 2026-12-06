@@ -22,7 +22,7 @@ const QUOTE_TTL_SEC = 8;
 /** The swap stream trails the chain; price as if spot were this many seconds old. */
 const STREAM_LAG_SEC = 5;
 const STATS_MAX_AGE_MS = 5 * 60_000;
-const SETTLE_DELAY_SEC = 12;
+const SETTLE_DELAY_SEC = 6;
 
 export type Quote = {
   tx: string; // base64 transaction, co-signed by the quote signer; the authority adds its signature

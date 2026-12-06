@@ -10,7 +10,7 @@ import { to18 } from "./lib/decimal";
 import { COL_SEC, touched18 } from "./lib/grid";
 import { connection, fromRaw, keypairFromEnv, pubkey } from "./lib/solana";
 
-const STREAM_GRACE_SEC = 10; // swaps reach the stream ~5s after the block
+const STREAM_GRACE_SEC = 5; // swaps reach the stream ~5s after the block
 const REST_DELAY_SEC = 180; // the REST trades feed runs ~2 min behind
 /** A carried price older than this before coverage could hide swaps missed before the stream connected. */
 const CARRY_LOOKBACK_SEC = 150;
