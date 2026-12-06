@@ -18,7 +18,7 @@ const MAX_COLS_AHEAD = 60;
  * A signed quote is an option until it lands, so it must die long before its window opens.
  * The devnet clock also runs ~3s behind wall time, which stretches this a little on-chain.
  */
-const QUOTE_TTL_SEC = 3;
+const QUOTE_TTL_SEC = 8;
 /** The swap stream trails the chain; price as if spot were this many seconds old. */
 const STREAM_LAG_SEC = 5;
 const STATS_MAX_AGE_MS = 5 * 60_000;
@@ -31,6 +31,7 @@ export type Quote = {
   windowStart: number;
   stake: number;
   maxPayout: number;
+  lastValidBlockHeight: number;
 };
 
 /**
@@ -144,7 +145,7 @@ export const requestQuote = action({
       multiplierBps,
       expiry: BigInt(Math.floor(nowSec) + QUOTE_TTL_SEC),
     });
-    const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash();
+    const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
     const tx = new Transaction({ feePayer: quoteSigner.publicKey, blockhash, lastValidBlockHeight }).add(ix);
     tx.partialSign(quoteSigner);
 
@@ -164,6 +165,7 @@ export const requestQuote = action({
       windowStart,
       stake: args.stakeUsdc,
       maxPayout,
+      lastValidBlockHeight,
     };
   },
 });

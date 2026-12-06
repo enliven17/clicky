@@ -88,13 +88,19 @@ export async function revokeOneClickSession(send: SendTx, owner: PublicKey) {
 }
 
 /** Adds the session key's signature to a server co-signed `place_bet` and submits it. */
-export async function placeBetWithSession(owner: string, base64Tx: string): Promise<string> {
+export async function placeBetWithSession(
+  owner: string,
+  base64Tx: string,
+  lastValidBlockHeight?: number,
+): Promise<string> {
   const tx = Transaction.from(Uint8Array.from(atob(base64Tx), (c) => c.charCodeAt(0)));
   tx.partialSign(getOrCreateSessionKey(owner));
   const signature = await connection.sendRawTransaction(tx.serialize());
-  const { lastValidBlockHeight, recentBlockhash } = tx;
+  const blockhash = tx.recentBlockhash!;
+  const height =
+    lastValidBlockHeight ?? (await connection.getLatestBlockhash("confirmed")).lastValidBlockHeight;
   const res = await connection.confirmTransaction(
-    { signature, blockhash: recentBlockhash!, lastValidBlockHeight: lastValidBlockHeight! },
+    { signature, blockhash, lastValidBlockHeight: height },
     "confirmed",
   );
   if (res.value.err) throw new Error("Bet rejected on-chain");

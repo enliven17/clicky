@@ -358,7 +358,7 @@ export default function Trade() {
         stakeUsdc: stake,
       });
       pendingBet.mult = quote.multiplier;
-      const signature = await placeBetWithSession(owner, quote.tx);
+      const signature = await placeBetWithSession(owner, quote.tx, quote.lastValidBlockHeight);
       await registerBet({ bet: quote.bet, signature });
       void vault.refresh();
     } catch (err) {
